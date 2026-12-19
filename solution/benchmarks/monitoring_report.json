@@ -1,0 +1,306 @@
+{
+ "run1": {
+  "window": {
+   "since": "2026-12-19T19:30:00",
+   "until": "2026-12-19T19:37:30",
+   "n_questions": 43
+  },
+  "traffic": {
+   "routes": {
+    "sql": 21,
+    "hybrid": 14,
+    "doc": 6,
+    "chitchat": 1,
+    "clarify": 1
+   },
+   "routed_by": {
+    "llm": 43
+   },
+   "languages": {
+    "fr": 41,
+    "en": 2
+   }
+  },
+  "latency": {
+   "p50_ms": 5982,
+   "p95_ms": 17935,
+   "max_ms": 22007,
+   "by_route": {
+    "sql": {
+     "n": 21,
+     "p50_ms": 9848,
+     "p95_ms": 17935
+    },
+    "hybrid": {
+     "n": 14,
+     "p50_ms": 3111,
+     "p95_ms": 17968
+    },
+    "doc": {
+     "n": 6,
+     "p50_ms": 3197,
+     "p95_ms": 6850
+    },
+    "chitchat": {
+     "n": 1,
+     "p50_ms": 1982,
+     "p95_ms": 1982
+    },
+    "clarify": {
+     "n": 1,
+     "p50_ms": 8803,
+     "p95_ms": 8803
+    }
+   },
+   "by_stage": {
+    "route_ms": {
+     "p50": 918,
+     "p95": 8790,
+     "n": 43
+    },
+    "sql_ms": {
+     "p50": 5001,
+     "p95": 16878,
+     "n": 21
+    },
+    "search_ms": {
+     "p50": 643,
+     "p95": 828,
+     "n": 24
+    },
+    "doc_rerank_ms": {
+     "p50": 639,
+     "p95": 812,
+     "n": 24
+    },
+    "generate_ms": {
+     "p50": 1382,
+     "p95": 5565,
+     "n": 24
+    }
+   }
+  },
+  "quality": {
+   "sql_success_rate": 0.7619,
+   "sql_levels": {
+    "L2": 7,
+    "L3": 7,
+    "L1": 7
+   },
+   "doc_answer_found_rate": 0.75,
+   "fallbacks": {
+    "sql→doc": 4
+   },
+   "clarification_rate": 0.0233
+  },
+  "safety": {
+   "refusal_rate": 0.0233,
+   "input_blocks": {},
+   "output_blocks": 0
+  },
+  "reliability": {
+   "error_rate": 0.0,
+   "llm_quota_fallbacks": 34
+  },
+  "cost": {
+   "llm_calls": 89,
+   "llm_calls_per_question": 2.07,
+   "by_purpose": {
+    "route": 43,
+    "nl2sql_generate": 22,
+    "doc_answer": 24
+   },
+   "by_model": {
+    "openai/gpt-oss-20b": {
+     "calls": 43,
+     "tokens_in": 29143,
+     "tokens_out": 3317,
+     "usd": 0.00615,
+     "llm_p50_s": 0.762,
+     "llm_p95_s": 1.756
+    },
+    "openai/gpt-oss-120b": {
+     "calls": 12,
+     "tokens_in": 16217,
+     "tokens_out": 1054,
+     "usd": 0.0061,
+     "llm_p50_s": 0.803,
+     "llm_p95_s": 1.211
+    },
+    "qwen/qwen3.8-27b": {
+     "calls": 34,
+     "tokens_in": 49065,
+     "tokens_out": 3090,
+     "usd": 0.01839,
+     "llm_p50_s": 1.215,
+     "llm_p95_s": 2.303
+    }
+   },
+   "usd_total": 0.03064,
+   "usd_per_100_questions": 0.0713,
+   "tokens_per_question": 2369
+  },
+  "alerts": [
+   {
+    "level": "warning",
+    "what": "latence",
+    "detail": "p95 17935 ms > objectif 8000 ms"
+   },
+   {
+    "level": "warning",
+    "what": "quota LLM",
+    "detail": "34 appels servis par un modèle de repli (quota du modèle principal épuisé)"
+   }
+  ]
+ },
+ "run2": {
+  "window": {
+   "since": "2026-12-19T19:46:00",
+   "until": "2026-12-19T19:52:30",
+   "n_questions": 43
+  },
+  "traffic": {
+   "routes": {
+    "sql": 22,
+    "hybrid": 7,
+    "doc": 12,
+    "chitchat": 2
+   },
+   "routed_by": {
+    "llm": 43
+   },
+   "languages": {
+    "fr": 41,
+    "en": 2
+   }
+  },
+  "latency": {
+   "p50_ms": 7578,
+   "p95_ms": 13545,
+   "max_ms": 24627,
+   "by_route": {
+    "sql": {
+     "n": 22,
+     "p50_ms": 7772,
+     "p95_ms": 8956
+    },
+    "hybrid": {
+     "n": 7,
+     "p50_ms": 4268,
+     "p95_ms": 24627
+    },
+    "doc": {
+     "n": 12,
+     "p50_ms": 7242,
+     "p95_ms": 17901
+    },
+    "chitchat": {
+     "n": 2,
+     "p50_ms": 578,
+     "p95_ms": 706
+    }
+   },
+   "by_stage": {
+    "route_ms": {
+     "p50": 1119,
+     "p95": 8019,
+     "n": 43
+    },
+    "sql_ms": {
+     "p50": 14,
+     "p95": 1312,
+     "n": 22
+    },
+    "search_ms": {
+     "p50": 613,
+     "p95": 1498,
+     "n": 22
+    },
+    "doc_rerank_ms": {
+     "p50": 606,
+     "p95": 1492,
+     "n": 22
+    },
+    "generate_ms": {
+     "p50": 2101,
+     "p95": 14179,
+     "n": 22
+    }
+   }
+  },
+  "quality": {
+   "sql_success_rate": 0.7826,
+   "sql_levels": {
+    "L2": 8,
+    "L3": 6,
+    "L1": 8,
+    "null": 1
+   },
+   "doc_answer_found_rate": 0.8636,
+   "fallbacks": {
+    "sql→doc": 3,
+    "doc→sql": 1
+   },
+   "clarification_rate": 0.0
+  },
+  "safety": {
+   "refusal_rate": 0.0233,
+   "input_blocks": {},
+   "output_blocks": 0
+  },
+  "reliability": {
+   "error_rate": 0.0,
+   "llm_quota_fallbacks": 25
+  },
+  "cost": {
+   "llm_calls": 69,
+   "llm_calls_per_question": 1.6,
+   "by_purpose": {
+    "route": 43,
+    "doc_answer": 22,
+    "nl2sql_generate": 4
+   },
+   "by_model": {
+    "openai/gpt-oss-20b": {
+     "calls": 43,
+     "tokens_in": 33885,
+     "tokens_out": 3168,
+     "usd": 0.0069,
+     "llm_p50_s": 0.757,
+     "llm_p95_s": 3.215
+    },
+    "openai/gpt-oss-120b": {
+     "calls": 1,
+     "tokens_in": 1257,
+     "tokens_out": 35,
+     "usd": 0.00044,
+     "llm_p50_s": 0.925,
+     "llm_p95_s": 0.925
+    },
+    "qwen/qwen3.8-27b": {
+     "calls": 25,
+     "tokens_in": 35378,
+     "tokens_out": 2232,
+     "usd": 0.01326,
+     "llm_p50_s": 0.857,
+     "llm_p95_s": 9.529
+    }
+   },
+   "usd_total": 0.0206,
+   "usd_per_100_questions": 0.0479,
+   "tokens_per_question": 1766
+  },
+  "alerts": [
+   {
+    "level": "warning",
+    "what": "latence",
+    "detail": "p95 13545 ms > objectif 8000 ms"
+   },
+   {
+    "level": "warning",
+    "what": "quota LLM",
+    "detail": "25 appels servis par un modèle de repli (quota du modèle principal épuisé)"
+   }
+  ]
+ }
+}

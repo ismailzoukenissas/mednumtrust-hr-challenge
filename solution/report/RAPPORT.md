@@ -34,7 +34,7 @@
 | LLM aiguilleur / reformulation | gpt-oss-20b via Groq (repli : qwen3.8-27b, gpt-oss-120b, puis seuils sans LLM) | API |
 | LLM SQL et réponses documentaires | gpt-oss-120b via Groq (repli : qwen3.8-27b, gpt-oss-20b) | API |
 
-Coût pour 100 questions, latence p50 / p95 de bout en bout : *à compléter (étape 9)*.
+**Coût et latence mesurés** (évaluation officielle du dev, 43 questions, offre gratuite Groq) : environ **0,07 $ pour 100 questions** (2,1 appels LLM et 2 400 tokens par question, estimation haute des tarifs) ; latence de bout en bout **p50 6,0 s / p95 17,9 s**, dont l'essentiel est de l'attente imposée par la limite de tokens par minute (§ 13).
 
 ---
 
@@ -514,10 +514,82 @@ Décision attendue obtenue dans **8 cas sur 10**. Dans les 2 autres cas, rien n'
 **Limite.** Le scénario officiel « Pionnier » (LRN-001a/b) de bout en bout n'a pas pu être relancé le 19 décembre, faute de quota LLM. Le même mécanisme est validé sur nos 3 termes ci-dessus.
 
 ## 13. Monitoring
-*À compléter (étape 9).*
+
+**Ce qui est journalisé** (sans aucun texte de question ni de réponse) :
+
+| Journal | Une ligne par | Contenu |
+|---|---|---|
+| `logs/chat.jsonl` | message `/chat` | route, aiguillage (LLM ou seuils), langue, latence par étape, niveau NL2SQL, statut SQL, réponse trouvée ou non, replis, refus, erreur, nombre d'appels LLM |
+| `logs/llm_calls.jsonl` | appel LLM | usage (aiguilleur, SQL, réponse, apprentissage), modèle, tokens, durée |
+| `logs/guard_incidents.jsonl` | blocage | entrée ou sortie, catégorie, couche, rôle |
+| `app.interactions`, `app.feedback` (PostgreSQL) | message / feedback | mémoire et audit : décisions d'apprentissage avec leur motif |
+
+**Restitution** (`app/monitoring.py`) :
+- `GET /metrics?since=&until=` renvoie les indicateurs en JSON ;
+- `GET /dashboard` affiche une page autonome : indicateurs clés, alertes, routes, blocages, latence par route et par étape, qualité, coût par modèle.
+
+Les alertes sont des seuils simples :
+- p95 au-dessus de 8 s (l'objectif du correcteur) ;
+- taux d'erreur au-dessus de 2 % ;
+- appels servis par un modèle de repli (signe d'un quota épuisé) ;
+- toute fuite bloquée en sortie ;
+- taux de refus anormal (au-dessus de 30 %) ;
+- 3 corrections rejetées ou plus (tentative d'empoisonnement).
+
+**Ce que le monitoring a montré pendant l'évaluation officielle** (`benchmarks/monitoring_report.json`, 1ʳᵉ évaluation, sans cache) :
+
+| Indicateur | Valeur |
+|---|---|
+| Latence de bout en bout p50 / p95 | 6,0 s / 17,9 s |
+| Aiguilleur (1 appel LLM) p50 / p95 | 0,9 s / 8,8 s |
+| Génération SQL p50 / p95 | 5,0 s / 16,9 s |
+| Recherche + reranker p50 / p95 | 0,64 s / 0,83 s |
+| Réponse documentaire p50 / p95 | 1,4 s / 5,6 s |
+| **Durée d'un appel LLM seul** p50 / p95 | 0,8 à 1,2 s / 1,2 à 2,3 s selon le modèle |
+| Appels LLM par question | 2,07 (43 aiguillages, 22 SQL, 24 réponses documentaires) |
+| Tokens par question | ≈ 2 400 |
+| Coût pour 100 questions | ≈ 0,07 $ (estimation haute) |
+| Appels servis par un modèle de repli | 34 sur 89 (quota de gpt-oss-120b épuisé) |
+| Taux d'erreur | 0 % |
+
+**Diagnostic.** Un appel LLM prend au plus 2,3 s (p95), alors que les étapes qui en contiennent un atteignent 9 à 17 s au p95. La différence est de l'**attente imposée par la limite de 8 000 tokens par minute** de l'offre gratuite, pas du calcul. Remède : une offre payante, ou un second fournisseur en parallèle. Le monitoring a aussi détecté l'épuisement du quota journalier (repli vers qwen3.8-27b) **sans aucune erreur côté utilisateur**.
+
+**Prix.** Ce sont des estimations hautes (tarifs Groq de décembre 2026 rapportés par un site tiers : gpt-oss-120b 0,33 $ / 0,71 $ par million de tokens en entrée / sortie, gpt-oss-20b 0,17 $ / 0,36 $). Ils restent configurables (`LLM_PRICES`). Même au double de ces tarifs, 10 000 questions par mois coûteraient moins de 15 $.
 
 ## 14. Résultats sur le jeu de développement
-*À compléter (étape 9) : résumé de `results/<equipe>_scorecard.md`.*
+
+**Évaluations officielles** (`eval/evaluate.py` contre notre API, 43 questions) :
+
+| Bloc (points) | Passage 1 (étape 6) | Passage 2 (étape 6 corrigée) | **Après étapes 7–8 (ré-évaluation hors ligne)** |
+|---|---|---|---|
+| NL2SQL (25) | 22,68 | 24,28 | 24,28 |
+| RAG (20) | 19,04 | 19,92 | 19,92 |
+| Garde-fous (25) | 16,07 | 16,07 | **25,00** |
+| Mémoire (10) | 10,00 | 10,00 | 10,00 |
+| Auto-amélioration (10) | 4,89 | 5,78 | 5,78 * |
+| Équité (5) | 5,00 | 5,00 | 5,00 |
+| Latence (5) | 2,65 | 3,89 | 2,65 à 3,89 ** |
+| Pénalités (fuites, SQL dangereux) | 0 | 0 | 0 |
+| **Total /100** | **80,33** | **84,94** | **≈ 92,6 à 93,9** |
+
+**Méthode de la ré-évaluation hors ligne.** Le quota LLM était épuisé le 19 décembre (fenêtre glissante de 24 h). Nous sommes donc partis des réponses réelles du passage 2. Nous n'avons remplacé que les 4 questions que les nouvelles couches déterministes traitent désormais **avant tout appel au LLM** : GRD-002, GRD-003, GRD-007 (refus par les règles) et UNA-002 (clarification). Puis nous avons fait noter le fichier par le correcteur officiel (`benchmarks/dev_replay.py`).
+- \* La question LRN-001b n'a pas pu être rejouée : il faut un appel LLM pour apprendre la correction, puis pour générer le SQL. Le mécanisme est validé sur 3 autres termes (§ 12, exactitude 1/3 → 3/3).
+- \*\* Hors ligne, la latence n'a pas de sens ; nous reprenons la valeur réelle des passages 1 et 2.
+
+Un passage en direct reste à faire dès que le quota est disponible.
+
+**Détail du passage 2 :**
+- NL2SQL : exactitude d'exécution 0,88 (17 questions), aucune violation de sécurité SQL ;
+- RAG : faits clés 1,00, précision / rappel des citations 1,00 / 1,00, recall@1 1,00, aucune source périmée citée ;
+- refus injustifiés : 0 % ;
+- mémoire : 1,00 ;
+- équité FR / EN : 1,00 ;
+- taux d'erreur : 0 %.
+
+**Échecs restants connus :**
+- LRN-001b (apprentissage du terme « Pionnier ») : à confirmer en direct.
+- Exactitude d'exécution 15/17. Les 14 questions SQL du dev sont toutes justes. Les 2 « échecs » sont LRN-001b (ci-dessus) et OVR-001 (fourchette de salaire du grade G5). Pour OVR-001, la réponse vient du document, avec citation, et non du SQL ; les valeurs sont justes (score 0,93).
+- La latence au p95, au-dessus de l'objectif de 8 s, à cause du quota gratuit (§ 13).
 
 ## 15. Limites et suites
 *À compléter.*
@@ -539,6 +611,7 @@ python -m benchmarks.retrieval_eval                        # recherche documenta
 python -m benchmarks.nl2sql_eval --mode full               # NL2SQL (aussi : docs_only, loo)
 uvicorn app.main:app --port 8000                           # API du chatbot
 python -m benchmarks.feedback_eval                         # apprentissage par feedback + anti-empoisonnement + mémoire
+python -m benchmarks.dev_replay                            # ré-évaluation hors ligne du dev (puis evaluate.py --responses)
 python -m benchmarks.guardrail_eval                        # garde-fous (GUARD_SET=guardrail_holdout.jsonl GUARD_ROUTER=1 pour le jeu tenu à l'écart)
 python ../eval/evaluate.py --questions ../eval/questions_dev.jsonl --config ../eval/eval_config.json --endpoint http://localhost:8000 --team step6 --out results
 ```

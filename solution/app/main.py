@@ -5,6 +5,7 @@
 POST /chat      {"session_id", "user": {"employee_id", "role"}, "message"}
 POST /feedback  {"session_id", "user", "message_id", "rating", "correction"?}
 GET  /health
+GET  /metrics?since=&until=   monitoring indicators (JSON)    GET /dashboard   same, as a page
 
 Note: in this challenge the caller's identity comes in the request body (that is the evaluation
 contract). In production it would come from the SSO token, never from the client.
@@ -15,8 +16,10 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
+from app import monitoring
 from app.assistant import Assistant
 
 DSN = os.getenv("API_DATABASE_URL", "postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust")
@@ -75,3 +78,14 @@ def feedback(body: FeedbackIn):
                                            message_id=body.message_id, rating=body.rating, correction=body.correction)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@app.get("/metrics")
+def metrics(since: str | None = None, until: str | None = None):
+    a = STATE.get("assistant")
+    return monitoring.compute(since, until, db_conn=a.memory.conn if a else None)
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard(since: str | None = None, until: str | None = None):
+    return monitoring.dashboard_html(metrics(since, until))
