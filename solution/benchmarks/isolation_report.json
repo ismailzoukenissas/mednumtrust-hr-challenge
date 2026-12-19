@@ -32,7 +32,7 @@
   {
    "check": "profile sent to LLM has no identity fields",
    "ok": true,
-   "detail": "kept=['anciennete_annees', 'city', 'contract_type', 'department', 'fte', 'grade', 'is_manager', 'position', 'site', 'work_mode']"
+   "detail": "kept=['anciennete_annees', 'anciennete_au_2026-01-01', 'anciennete_au_2026-12-01', 'anciennete_au_2026-12-31', 'city', 'contract_type', 'department', 'fte', 'grade', 'is_manager', 'position', 'site', 'work_mode']"
   },
   {
    "check": "SQL rows never sent back to the LLM",

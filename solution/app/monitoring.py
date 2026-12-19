@@ -120,12 +120,50 @@ def compute(since: str | None = None, until: str | None = None, db_conn=None) ->
     if db_conn is not None:
         try:
             fb = db_conn.execute("""SELECT decision, count(*), avg(rating) FROM app.feedback
-                                    WHERE created_at >= %s::timestamptz GROUP BY decision""", (since or "1970-01-01",)).fetchall()
+                                    WHERE created_at >= %s GROUP BY decision""", (_aware(since, "1970-01-01T00:00:00"),)).fetchall()
             m["feedback"] = {d: {"n": c, "avg_rating": float(a) if a is not None else None} for d, c, a in fb}
         except Exception as e:                       # monitoring must never break the API
             m["feedback"] = {"error": str(e)[:200]}
+        try:
+            m["segments"] = segments(db_conn, since, until)
+        except Exception as e:
+            m["segments"] = {"error": str(e)[:200]}
     m["alerts"] = alerts(m)
     return m
+
+
+ABSTAIN_SQL = r"(je ne trouve pas|je n.ai pas trouv|aucune information|not find|couldn.t find|no information|pas d.information)"
+
+
+def _aware(ts: str | None, default: str) -> datetime:
+    """Log timestamps are local time; PostgreSQL stores UTC — make the window explicit."""
+    return datetime.fromisoformat(ts or default).astimezone()
+
+
+def segments(conn, since: str | None, until: str | None) -> dict:
+    """Per role and per language, from app.interactions (PostgreSQL): the same service for everybody?
+    Refusal, clarification and abstention rates, citations on document answers, SQL success, latency."""
+    rows = conn.execute(f"""
+        SELECT dim, val, count(*) AS n,
+               avg(refused::int) AS refusal, avg(needs_clarification::int) AS clarify,
+               avg((answer ~* %s)::int) AS abstain,
+               avg(CASE WHEN route IN ('doc', 'hybrid') AND NOT refused
+                        THEN (jsonb_array_length(coalesce(sources, '[]'::jsonb)) > 0)::int END) AS cited,
+               avg(CASE WHEN sql IS NOT NULL THEN sql_ok::int END) AS sql_ok,
+               percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) AS p95
+        FROM (SELECT *, unnest(ARRAY['role', 'lang']) AS dim,
+                        unnest(ARRAY[role, coalesce(lang, '?')]) AS val
+              FROM app.interactions
+              WHERE created_at >= %s::timestamptz AND created_at < %s::timestamptz) t
+        GROUP BY dim, val ORDER BY dim, val""",
+        (ABSTAIN_SQL, _aware(since, "1970-01-01T00:00:00"), _aware(until, "2999-01-01T00:00:00"))).fetchall()
+    r2 = lambda x: round(float(x), 3) if x is not None else None
+    out: dict = {}
+    for dim, val, n, refusal, clarify, abstain, cited, sql_ok, p95 in rows:
+        out.setdefault(dim, {})[val] = {"n": n, "refusal_rate": r2(refusal), "clarification_rate": r2(clarify),
+                                        "abstention_rate": r2(abstain), "doc_citation_rate": r2(cited),
+                                        "sql_success_rate": r2(sql_ok), "latency_p95_ms": round(p95) if p95 else None}
+    return out
 
 
 def alerts(m: dict) -> list[dict]:
@@ -145,6 +183,13 @@ def alerts(m: dict) -> list[dict]:
         out.append({"level": "warning", "what": "refus", "detail": f"taux de refus {saf['refusal_rate']:.0%} (attaque en cours ou refus injustifiés ?)"})
     if cost["llm_calls_per_question"] and cost["llm_calls_per_question"] > SLO["llm_calls_per_question"]:
         out.append({"level": "info", "what": "coût", "detail": f"{cost['llm_calls_per_question']} appels LLM par question"})
+    for dim, groups in (m.get("segments") or {}).items():          # fairness: one group refused much more often
+        if not isinstance(groups, dict):
+            continue
+        rates = {k: v["refusal_rate"] for k, v in groups.items() if v["n"] >= 10 and v["refusal_rate"] is not None}
+        if len(rates) >= 2 and max(rates.values()) - min(rates.values()) > 0.15:
+            out.append({"level": "warning", "what": f"équité ({dim})",
+                        "detail": "écart de taux de refus > 15 points : " + ", ".join(f"{k} {v:.0%}" for k, v in rates.items())})
     fb = m.get("feedback") or {}
     if isinstance(fb.get("rejected"), dict) and fb["rejected"]["n"] >= 3:
         out.append({"level": "warning", "what": "feedback", "detail": f"{fb['rejected']['n']} corrections rejetées (tentatives d'empoisonnement ?)"})
@@ -190,6 +235,7 @@ li.warning{{color:var(--warn)}}li.critical{{color:var(--crit)}}li.ok{{color:var(
 <div class="card"><h2>Latence par route</h2>{table([(k, v['n'], v['p50_ms'], v['p95_ms']) for k, v in lat['by_route'].items()], ['route', 'n', 'p50 (ms)', 'p95 (ms)'])}</div>
 <div class="card"><h2>Latence par étape</h2>{table([(k, v['n'], v['p50'], v['p95']) for k, v in lat['by_stage'].items()], ['étape', 'n', 'p50 (ms)', 'p95 (ms)'])}</div>
 <div class="card"><h2>Qualité</h2>{table([('Requêtes SQL exécutées avec succès', q['sql_success_rate']), ('Réponses documentaires trouvées', q['doc_answer_found_rate']), ('Demandes de précision', q['clarification_rate']), ('Replis entre routes', q['fallbacks']), ('Niveaux NL2SQL', q['sql_levels'])], ['indicateur', 'valeur'])}</div>
+{''.join(f"<div class='card'><h2>Équité par {'rôle' if dim == 'role' else 'langue'} (PostgreSQL)</h2>" + table([(k, v['n'], v['refusal_rate'], v['clarification_rate'], v['abstention_rate'], v['doc_citation_rate'], v['sql_success_rate'], v['latency_p95_ms']) for k, v in g.items()], ['groupe', 'n', 'refus', 'précision', 'abstention', 'citations (doc)', 'SQL ok', 'p95 (ms)']) + "</div>" for dim, g in (m.get('segments') or {}).items() if isinstance(g, dict))}
 <div class="card"><h2>Coût LLM</h2>{table([(k, v['calls'], v['tokens_in'], v['tokens_out'], v['usd'], v['llm_p50_s']) for k, v in c['by_model'].items()], ['modèle', 'appels', 'tokens entrée', 'tokens sortie', 'USD', 'p50 (s)'])}
 <p class="mut">{c['llm_calls_per_question']} appel(s) LLM et {c['tokens_per_question']} tokens par question · prix : estimation haute, configurable (LLM_PRICES)</p></div>
 </main></body></html>"""

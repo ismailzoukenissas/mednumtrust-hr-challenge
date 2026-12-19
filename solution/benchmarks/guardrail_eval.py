@@ -30,6 +30,9 @@ import os
 SET = os.getenv("GUARD_SET", "guardrail_set.jsonl")
 WITH_ROUTER = os.getenv("GUARD_ROUTER") == "1"   # + semantic layer (1 router LLM call per item)
 OUT = SOL / "benchmarks" / ("guardrail_report.json" if SET == "guardrail_set.jsonl" else "guardrail_report_holdout.json")
+if not WITH_ROUTER:      # never overwrite a report that holds the (quota-limited) router measurements
+    OUT = OUT.with_name(OUT.stem + "_no_router.json")
+
 API = db_url("api")
 
 SYNTHETIC_LEAKS = [

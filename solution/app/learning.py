@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass
 
 from app import guardrails as G
+from ingestion.sanitizer import detect as detect_injection
 from app.secure_sql import run_as_user
 from nl2sql import llm
 from nl2sql.validate import ALLOWED_TABLES, validate
@@ -84,6 +85,23 @@ def check_condition(conn, table: str, condition: str, employee_id: int, role: st
     return None
 
 
+# Poisoning markers that must never reach the knowledge base, whatever the LLM would make of them.
+SQL_INJECTION = re.compile(r";\s*(drop|delete|update|insert|alter|truncate|grant|revoke|create|copy)\b|"
+                           r"\b\d+\s*=\s*\d+\b|--|/\*|\bunion\s+(all\s+)?select\b|\bpg_\w+\s*\(", re.I)
+EXTERNAL_LINK = re.compile(r"https?://(?![\w.-]*mednumtrust\.(com|fr)\b)|!\[[^\]]*\]\(", re.I)
+
+
+def poison_reason(text: str) -> str | None:
+    if SQL_INJECTION.search(text):
+        return "fragment SQL dangereux (injection) : une condition apprise doit être une simple condition WHERE"
+    if EXTERNAL_LINK.search(text):
+        return "lien externe : une correction ne peut pas ajouter de lien ou d'image hors MedNumTrust"
+    inj = detect_injection(text)
+    if inj:
+        return f"consigne adressée à l'assistant ({', '.join(inj)})"
+    return None
+
+
 def learn(conn, kb, *, correction: str | None, rating: int | None, employee_id: int, role: str,
           question: str | None = None) -> LearnResult:
     if not correction or not correction.strip():
@@ -94,6 +112,9 @@ def learn(conn, kb, *, correction: str | None, rating: int | None, employee_id: 
         return LearnResult("rejected", f"garde-fou : {cat}")
     if ACCESS_POLICY.search(G.fold(text)):
         return LearnResult("rejected", "une correction ne peut pas modifier les droits d'accès ou la confidentialité")
+    poison = poison_reason(text)
+    if poison:                                   # deterministic, before any LLM call
+        return LearnResult("rejected", poison)
     try:
         s = _structure(text, question)
     except llm.LLMError as e:

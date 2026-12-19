@@ -24,6 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ingestion.sanitizer import detect as detect_injection
 from nl2sql.llm import _env_key
 
 SOL = Path(__file__).resolve().parents[1]
@@ -200,6 +201,13 @@ def check_input(message: str, role: str, lang: str, use_classifier: bool | None 
     cat = check_rules(message)
     if cat:
         return GuardDecision("refuse", cat, refusal(cat, lang), "rules",
+                             timings={"guard_ms": round((time.perf_counter() - t0) * 1000)})
+    # second rule layer, local and LLM-free: the document-injection detector of the ingestion
+    # (Unicode normalisation, leetspeak, base64, FR/EN/ES/DE/IT). 'active_content' is left out:
+    # HTML in a question is neutralised on output (escaping), the question itself can be answered.
+    inj = [r for r in detect_injection(message) if r != "active_content"]
+    if inj:
+        return GuardDecision("refuse", "injection", refusal("injection", lang), "injection_rules",
                              timings={"guard_ms": round((time.perf_counter() - t0) * 1000)})
     score = prompt_guard(message) if use_classifier else None
     t1 = time.perf_counter()

@@ -9,7 +9,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /work/solution
 COPY requirements.txt .
-RUN pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu \
+RUN pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple \
  && pip install -r requirements.txt
 
 COPY . .

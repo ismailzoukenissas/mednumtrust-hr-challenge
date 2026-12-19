@@ -229,6 +229,38 @@ class Assistant:
         return {"status": "recorded", "decision": res.decision, "reason": res.reason, "learned": res.ref,
                 "learn_ms": round((time.perf_counter() - t0) * 1000)}
 
+    # ------------------------------------------------------------------ review of learned knowledge (hr_admin)
+    def list_learned(self, user: dict) -> list[dict]:
+        if str(user["role"]) != "hr_admin":
+            raise PermissionError("hr_admin only")
+        with self.lock:
+            g = self.learn_conn.execute(
+                """SELECT 'glossary', term, definition, sql_hint, status, created_by, created_at FROM kb.glossary
+                   WHERE origin = 'feedback' ORDER BY created_at DESC""").fetchall()
+            r = self.learn_conn.execute(
+                """SELECT 'rule', rule_id, body, sql_hint, status, NULL, NULL FROM kb.business_rules
+                   WHERE origin = 'feedback' ORDER BY rule_id""").fetchall()
+        keys = ["kind", "ref", "definition", "sql_condition", "status", "created_by", "created_at"]
+        return [dict(zip(keys, (*row[:6], str(row[6]) if row[6] else None))) for row in g + r]
+
+    def review_learned(self, user: dict, kind: str, ref: str, action: str) -> dict:
+        """approve (pending → active) or reject (any → rejected: the knowledge is no longer used)."""
+        if str(user["role"]) != "hr_admin":
+            raise PermissionError("hr_admin only")
+        if kind not in ("glossary", "rule") or action not in ("approve", "reject"):
+            raise ValueError("kind must be glossary|rule, action approve|reject")
+        table, col = ("kb.glossary", "term") if kind == "glossary" else ("kb.business_rules", "rule_id")
+        status = "active" if action == "approve" else "rejected"
+        with self.lock:
+            n = self.learn_conn.execute(
+                f"UPDATE {table} SET status = %s WHERE {col} = %s AND origin = 'feedback'", (status, ref)).rowcount
+            if n:
+                L.reload_learned(self.learn_conn, self.kb)
+        if not n:
+            raise LookupError("no learned item with this reference (seed knowledge cannot be changed)")
+        G.log_incident("knowledge_review", f"{kind}:{action}", "hr_admin", "review")
+        return {"kind": kind, "ref": ref, "status": status}
+
     # ------------------------------------------------------------------ monitoring log (no message text)
     def _log(self, session_id, role, trace, out):
         CHAT_LOG.parent.mkdir(exist_ok=True)
