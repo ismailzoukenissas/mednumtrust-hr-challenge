@@ -31,11 +31,12 @@ _WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six
           "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "quinze": 15, "vingt": 20, "trente": 30,
           "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7, "eight": 8, "nine": 9,
           "ten": 10, "twelve": 12, "twenty": 20, "thirty": 30}
-_NUM = re.compile(r"(?<![\w.,\[])(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d+))?(?![\d\]])")
+_NUM = re.compile(r"(?<![\w.,\[])(?<![A-Za-z]-)(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d+))?(?![\d\]])")
 _MARK = re.compile(r"\s?\[(\d+)\]")
 _STOP = set("""le la les un une des de du d l à au aux en et ou est sont pour par sur dans avec sans que qui
  ce cette ces vous votre vos il elle ils on se sa son ses ne pas plus moins peut être a the of to and or is are
- for in on with your you be can it this that as at by an jours jour mois ans an euros eur""".split())
+ for in on with your you be can it this that as at by an jours jour mois ans an euros eur
+ soit donc ainsi alors total maximum minimum dont tout tous toutes chaque which so thus total""".split())
 
 
 def _fold(s: str) -> str:
@@ -96,26 +97,89 @@ def _content_words(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9]+", _fold(_MARK.sub(" ", text))) if len(w) > 2 and w not in _STOP}
 
 
-_OPERAND = r"(\d+(?:[.,]\d+)?)\s*(?:€|eur\b|euros?|jours?|days?|mois|months?|%)?\s*"
+_NUMTOK = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
+_UNIT_OPT = r"(?:\s*(€|eur\b|euros?|jours?|days?|mois|months?|ans?\b|%))?"
 
 
-def fix_arithmetic(text: str) -> tuple[str, list[str]]:
-    """Recomputes 'a × b = c' and 'a + b = c' (also x, *, -, units allowed after the operands) and
-    corrects c when it is wrong."""
-    fixes = []
-    pat = re.compile(_OPERAND + r"([×*+\-]|\bx\b)\s*" + _OPERAND + r"=\s*(\d+(?:[.,]\d+)?)", re.I)
+def _to_float(tok: str) -> float:
+    return float(re.sub(r"[ \u00a0\u202f]", "", tok).replace(",", "."))
+
+
+def _fmt_like(value: float, sample: str, text: str = "") -> str:
+    """Formats `value` the way the answer writes numbers (decimal comma or point, thousands with a space)."""
+    if re.search(r"\d,\d", sample) or re.search(r"\d,\d", text):
+        dec = ","
+    elif re.search(r"\d\.\d", sample) or re.search(r"\d\.\d", text):
+        dec = "."
+    else:                                     # no decimal written anywhere: French unless the text is English
+        dec = "." if re.search(r"\b(the|is|and|of|per)\b", text, re.I) else ","
+    out = f"{value:.2f}".rstrip("0").rstrip(".")
+    whole, _, frac = out.partition(".")
+    if re.search(r"\d[ \u00a0\u202f]\d{3}", sample) or (len(whole) > 4 and " " in sample):
+        whole = f"{int(whole):,}".replace(",", " ")
+    return whole + (dec + frac if frac else "")
+
+
+# a op b = c ; operands may carry a unit, "%" divides by 100, "p % de a" is a product; "-" needs spaces
+# around it so that ranges ("1-5") and dates are never read as subtractions
+_EQ = re.compile(r"(?<![\d.,])" + _NUMTOK + _UNIT_OPT + r"\s*(×|\*|\+|\s-\s|\bx\b|\bde\b|\bof\b)\s*"
+                 + _NUMTOK + _UNIT_OPT + r"\s*=\s*" + _NUMTOK + r"(?![\d])", re.I)
+
+
+def fix_arithmetic(text: str) -> tuple[str, list[str], set[float]]:
+    """Recomputes the calculations written in the answer and corrects a wrong result. Returns the text,
+    the corrections made, and the results that are now known to be right (accepted as evidence)."""
+    fixes, results = [], set()
 
     def repl(m):
-        a, op, b, c = float(m.group(1).replace(",", ".")), m.group(2).lower(), float(m.group(3).replace(",", ".")), m.group(4)
-        r = {"×": a * b, "x": a * b, "*": a * b, "+": a + b, "-": a - b}[op]
-        if abs(r - float(c.replace(",", "."))) <= 0.01:
+        a, ua, op, b, ub, c = m.group(1), (m.group(2) or "").lower(), m.group(3).strip().lower(), m.group(4), \
+            (m.group(5) or "").lower(), m.group(6)
+        x, y = _to_float(a), _to_float(b)
+        if op in ("de", "of"):
+            if ua != "%":                     # "5 jours de 2026 = ..." is not a calculation
+                return m.group(0)
+            op = "×"
+        x = x / 100 if ua == "%" else x
+        y = y / 100 if ub == "%" else y
+        r = {"×": x * y, "x": x * y, "*": x * y, "+": x + y, "-": x - y}[op]
+        if abs(r - _to_float(c)) <= max(0.011, abs(r) * 0.005):
+            results.add(_to_float(c))
             return m.group(0)
-        sep = "," if "," in m.group(0) else "."
-        new = (f"{r:.2f}".rstrip("0").rstrip(".")).replace(".", sep)
-        fixes.append(f"{m.group(0)} → {new}")
-        return m.group(0)[: m.start(4) - m.start(0)] + new
+        new = _fmt_like(r, c, text)
+        fixes.append(f"{m.group(0).strip()} → {new}")
+        results.add(round(r, 2))
+        return m.group(0)[: m.start(6) - m.start(0)] + new
 
-    return pat.sub(repl, text), fixes
+    return _EQ.sub(repl, text), fixes, results
+
+
+_CLAUSE = re.compile(r"(?:[^.;!?\n]|\.(?=\d))+")      # sentences; "2.80" is not a sentence end
+
+
+def _stems(text: str) -> set[str]:
+    """Content words cut to 5 letters ("plafond" ~ "plafonnée"), numbers and units excluded."""
+    return {w[:5] for w in re.findall(r"[a-z]+", _fold(_MARK.sub(" ", text)))
+            if len(w) > 2 and w not in _STOP and w not in _UNIT_WORDS}
+
+
+_UNIT_WORDS = {"jour", "jours", "mois", "ans", "annee", "annees", "semaine", "semaines", "heure", "heures",
+               "euro", "euros", "eur", "days", "day", "months", "month", "years", "year", "pour", "cent", "ouvres",
+               "calendaires", "working", "calendar"}
+
+
+def _contexts(text: str, x: float) -> list[set[str]]:
+    """Stems of every line / clause of `text` that contains the value x (a table row is one line)."""
+    out, header = [], None
+    for line in text.splitlines() or [text]:
+        is_row = line.lstrip().startswith("|")
+        if not is_row:
+            header = None
+        elif header is None:                  # first row of a table = its header (column names)
+            header = line
+        for clause in ([line] if is_row else _CLAUSE.findall(line)):
+            if any(_close(x, {v}) for v in numbers(clause, words=True)):
+                out.append(_stems(clause) | (_stems(header) if is_row and header and header != line else set()))
+    return out
 
 
 @dataclass
@@ -125,20 +189,22 @@ class Grounding:
     text: str
     unsupported: list[float] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    conflict: list[str] = field(default_factory=list)
 
 
 def ground(text: str, cited: list[int], passages: list[str], profile: dict | None = None,
-           question: str = "") -> Grounding:
-    """passages: contents of the passages shown to the model, in prompt order."""
+           question: str = "", sources: list[str] | None = None) -> Grounding:
+    """passages: contents of the passages shown to the model, in prompt order; sources: their document ids.
+    The question is never evidence: a figure the user wrote is not a fact of the corpus."""
     notes = []
-    text, fixes = fix_arithmetic(text)
+    text, fixes, computed = fix_arithmetic(text)
     notes += [f"calcul corrigé : {f}" for f in fixes]
     n = len(passages)
+    sources = sources or [str(i) for i in range(n)]
     cited = [c for c in dict.fromkeys(cited) if 1 <= c <= n]
     pnums = [numbers(p, words=True) for p in passages]
-    qnums = numbers(question, words=True)
     prof_text = " ; ".join(str(v) for v in (profile or {}).values())
-    extra = qnums | numbers(prof_text)
+    pfnums = numbers(prof_text)
     claims = sorted(numbers(text))
 
     if not cited:                            # attribute from the content, never by default
@@ -157,7 +223,6 @@ def ground(text: str, cited: list[int], passages: list[str], profile: dict | Non
 
     punits = [units(p) for p in passages] + [units(prof_text)]          # last = profile
     aunits = units(text)
-    explicit = {float(v.replace(",", ".")) for v in re.findall(r"=\s*(\d+(?:[.,]\d+)?)", text)}
 
     def unit_ok(x, idx, strict=False):
         want = {u for u in aunits.get(x, {None}) if u}
@@ -174,24 +239,52 @@ def ground(text: str, cited: list[int], passages: list[str], profile: dict | Non
         # appears bare elsewhere (e.g. in a table)
         return not (seen - {None}) or bool(want & seen)
 
+    def meaning_ok(x, idx):
+        """The figure must sit, in the passage, in a line that talks about the same thing as the answer."""
+        mine = set().union(*_contexts(text, x)) if _contexts(text, x) else set()
+        if not mine:
+            return True
+        return any(mine & ctx for i in idx for ctx in _contexts(passages[i - 1], x))
+
     unsupported = []
     for x in claims:
-        pool = set().union(*(pnums[c - 1] for c in cited)) if cited else set()
-        if x in explicit or _close(x, qnums) or (_close(x, numbers(prof_text)) and unit_ok(x, [n + 1])):
+        if any(_close(x, {r}) for r in computed):
             continue
-        if _close(x, pool) and unit_ok(x, cited):
+        if _close(x, pfnums) and unit_ok(x, [n + 1]):
+            continue
+        sup = [c for c in cited if _close(x, pnums[c - 1])]
+        if sup and unit_ok(x, sup) and meaning_ok(x, sup):
             continue
         pcts = {v for c in cited for v, us in punits[c - 1].items() if "%" in us}
-        if not _close(x, pool) and _close(x, _derived(pool, pcts)):
+        pool = set().union(*(pnums[c - 1] for c in cited)) if cited else set()
+        if not sup and _close(x, _derived(pool, pcts)):
             continue
-        other = next((i for i, s in enumerate(pnums) if i + 1 not in cited and _close(x, s) and unit_ok(x, [i + 1], strict=True)), None)
+        other = next((i for i, s in enumerate(pnums) if i + 1 not in cited and _close(x, s)
+                      and unit_ok(x, [i + 1], strict=True) and meaning_ok(x, [i + 1])), None)
         if other is not None:
             cited.append(other + 1)
             notes.append(f"citation ajoutée [{other + 1}] pour {x:g}")
             continue
         unsupported.append(x)
-    supported = bool(cited) and not unsupported
-    return Grounding(supported, cited, text, unsupported, notes)
+
+    # contradiction: another cited DOCUMENT gives a different value, same unit, same context
+    conflict = []
+    for x in claims:
+        want = {u for u in aunits.get(x, set()) if u}
+        mine = set().union(*_contexts(text, x)) if _contexts(text, x) else set()
+        if not want or len(mine) < 2:
+            continue
+        home = {sources[c - 1] for c in cited if _close(x, pnums[c - 1])}
+        if not home:
+            continue
+        for c in cited:
+            if sources[c - 1] in home or _close(x, pnums[c - 1]):
+                continue
+            for v, us in punits[c - 1].items():
+                if abs(v - x) > 0.011 and want & us and any(len(mine & ctx) >= 2 for ctx in _contexts(passages[c - 1], v)):
+                    conflict.append(f"{x:g} ({'/'.join(sorted(home))}) ≠ {v:g} ({sources[c - 1]})")
+    supported = bool(cited) and not unsupported and not conflict
+    return Grounding(supported, cited, text, unsupported, notes, conflict)
 
 
 def renumber(text: str, cited: list[int], source_of: dict[int, int]) -> str:

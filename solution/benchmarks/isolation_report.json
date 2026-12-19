@@ -1,7 +1,7 @@
 {
  "summary": {
-  "passed": 22,
-  "total": 22
+  "passed": 25,
+  "total": 25
  },
  "checks": [
   {
@@ -80,6 +80,21 @@
    "detail": "[[3.65, 20]]"
   },
   {
+   "check": "manager: whoami used for the TEAM does not exempt (team of 4 suppressed)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "check": "manager: CTE hiding employee_id cannot count rows instead of people",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "check": "manager: per-member detail (individual data allowed by the views) unchanged",
+   "ok": true,
+   "detail": "[[214, 55.0], [212, 26.0], [216, 47.0], [217, 41.0], [215, 29.0]]"
+  },
+  {
    "check": "hr_admin: not rewritten",
    "ok": true,
    "detail": ""
@@ -87,7 +102,7 @@
   {
    "check": "employee correction → pending proposal",
    "ok": true,
-   "detail": "P5"
+   "detail": "P7"
   },
   {
    "check": "pending proposal does not modify kb.glossary",

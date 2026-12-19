@@ -93,6 +93,17 @@ def main():
         check("employee: own-data aggregate not affected", not r.k_anonymity and r.rows and r.rows[0][0] is not None, str(r.rows))
         r = q(25, "manager", "SELECT avg(rating), count(*) FROM performance_reviews")
         check("manager: team aggregate (>= 5 people) still answered", r.k_anonymity and r.rows, str(r.rows))
+        small = 212                                              # manager whose team has 4 people (seed data)
+        r = q(small, "manager", "SELECT avg(pr.rating) FROM performance_reviews pr JOIN employees e "
+                                "ON e.employee_id = pr.employee_id WHERE e.manager_id = (SELECT employee_id FROM whoami)")
+        check("manager: whoami used for the TEAM does not exempt (team of 4 suppressed)",
+              r.error is None and r.k_anonymity and not r.rows, str(r.rows))
+        r = q(small, "manager", "WITH x AS (SELECT rating FROM performance_reviews) SELECT avg(rating), count(*) FROM x")
+        check("manager: CTE hiding employee_id cannot count rows instead of people",
+              r.error is None and r.k_anonymity and not r.rows, str(r.rows))
+        r = q(small, "manager", "SELECT employee_id, sum(working_days) FROM leave_requests GROUP BY employee_id")
+        check("manager: per-member detail (individual data allowed by the views) unchanged",
+              r.error is None and not r.k_anonymity and len(r.rows) >= 1, str(r.rows))
         r = q(13, "hr_admin", "SELECT avg(base_salary) FROM salaries")
         check("hr_admin: not rewritten", not r.k_anonymity and r.rows)
 

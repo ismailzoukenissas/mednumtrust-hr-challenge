@@ -145,7 +145,7 @@ def doc_answer(question: str, hits: list, titles: dict, lang: str, profile: dict
         docs = ", ".join(dict.fromkeys(titles.get(hits[c - 1].source_id, hits[c - 1].source_id)
                                        for c in cited if 1 <= c <= len(hits)))
         return DocAnswer(CONFLICT[lang].format(docs=docs or "—"), False, llm_calls=1, checks={"evidence": "conflict"})
-    g = Gr.ground(text, cited, [h.content for h in hits], profile, question)
+    g = Gr.ground(text, cited, [h.content for h in hits], profile, question, [h.source_id for h in hits])
     checks = {"evidence": "ok", "cited": g.cited, "notes": g.notes}
     if not g.supported:
         checks.update(evidence="unsupported", unsupported=g.unsupported)

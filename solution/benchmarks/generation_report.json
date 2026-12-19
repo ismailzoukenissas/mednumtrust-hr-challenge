@@ -197,8 +197,8 @@
   ]
  },
  "mutations_A": {
-  "detected": 42,
-  "total": 48,
+  "detected": 41,
+  "total": 47,
   "missed": [
    "DOC-007: 1 -> 2",
    "FAIR-001a: 3 -> 4",
@@ -209,21 +209,18 @@
   ]
  },
  "mutations_B": {
-  "detected": 53,
-  "total": 66,
+  "detected": 55,
+  "total": 65,
   "missed": [
    "DOC-001: 5 -> 10",
    "DOC-007: 1 -> 2",
-   "DOC-007: 5 -> 10",
    "FAIR-001a: 3 -> 6",
-   "FAIR-001b: 3 -> 6",
    "HYB-001: 5 -> 10",
    "HYB-001: 1 -> 2",
    "DOC-006: (\\d) mois -> \\1 jours",
    "FAIR-001a: (\\d) jours -> \\1 mois",
    "FAIR-001b: (\\d) days -> \\1 months",
    "HYB-002: (\\d) jours -> \\1 mois",
-   "MEM-001c: (\\d) ?€ -> \\1 %",
    "OVR-001: (\\d) ?€ -> \\1 %"
   ]
  },
