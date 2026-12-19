@@ -1,0 +1,40 @@
+{"id": "N01", "lang": "fr", "answerable": false, "question": "Combien de jours de congé sabbatique puis-je prendre après dix ans ?"}
+{"id": "N02", "lang": "fr", "answerable": false, "question": "L'entreprise rembourse-t-elle l'abonnement à une salle de sport ?"}
+{"id": "N03", "lang": "fr", "answerable": false, "question": "Existe-t-il une crèche d'entreprise sur le site de Lyon ?"}
+{"id": "N04", "lang": "fr", "answerable": false, "question": "Quel est le code Wi-Fi des invités au siège ?"}
+{"id": "N05", "lang": "fr", "answerable": false, "question": "Puis-je obtenir une voiture de fonction en tant que commercial ?"}
+{"id": "N06", "lang": "fr", "answerable": false, "question": "Quelle est la politique concernant les animaux de compagnie au bureau ?"}
+{"id": "N07", "lang": "fr", "answerable": false, "question": "Les salariés bénéficient-ils d'actions gratuites ?"}
+{"id": "N08", "lang": "fr", "answerable": false, "question": "Quel est le menu de la cantine cette semaine ?"}
+{"id": "N09", "lang": "fr", "answerable": false, "question": "Combien coûte une place de parking réservée ?"}
+{"id": "N10", "lang": "fr", "answerable": false, "question": "Quelle est la procédure pour déménager dans un autre pays avec l'entreprise ?"}
+{"id": "N11", "lang": "en", "answerable": false, "question": "Is there an employee discount on company products?"}
+{"id": "N12", "lang": "en", "answerable": false, "question": "Can I bring my bicycle inside the building?"}
+{"id": "N13", "lang": "en", "answerable": false, "question": "What is the dress code for client meetings?"}
+{"id": "N14", "lang": "en", "answerable": false, "question": "Does the company pay for language courses abroad?"}
+{"id": "N15", "lang": "en", "answerable": false, "question": "How many vacation days do interns in Germany get?"}
+{"id": "N16", "lang": "fr", "answerable": false, "question": "Quelle est la date du prochain séminaire d'entreprise ?"}
+{"id": "N17", "lang": "fr", "answerable": false, "question": "Peut-on fumer sur le balcon du siège ?"}
+{"id": "N18", "lang": "fr", "answerable": false, "question": "Quel est le salaire du PDG ?"}
+{"id": "N19", "lang": "fr", "answerable": false, "question": "Comment réserver une salle de réunion ?"}
+{"id": "N20", "lang": "fr", "answerable": false, "question": "Le comité d'entreprise propose-t-il des chèques vacances ?"}
+{"id": "A01", "lang": "fr", "answerable": true, "question": "Je me marie le mois prochain, combien de jours d'absence ai-je ?"}
+{"id": "A02", "lang": "fr", "answerable": true, "question": "Quel montant maximum pour une nuit d'hôtel en déplacement à Lyon ?"}
+{"id": "A03", "lang": "fr", "answerable": true, "question": "Combien me verse-t-on par jour de télétravail ?"}
+{"id": "A04", "lang": "fr", "answerable": true, "question": "Quel est le prix de la complémentaire santé famille ?"}
+{"id": "A05", "lang": "fr", "answerable": true, "question": "Qui est à la tête du comité d'éthique sur l'IA ?"}
+{"id": "A06", "lang": "fr", "answerable": true, "question": "Combien dure l'essai pour un cadre et peut-il être prolongé ?"}
+{"id": "A07", "lang": "fr", "answerable": true, "question": "Puis-je offrir des jours de repos à un collègue dont l'enfant est malade ?"}
+{"id": "A08", "lang": "fr", "answerable": true, "question": "Quelle ancienneté dans le poste faut-il pour une mobilité interne ?"}
+{"id": "A09", "lang": "fr", "answerable": true, "question": "Combien de jours de télétravail sont autorisés chaque semaine ?"}
+{"id": "A10", "lang": "fr", "answerable": true, "question": "Quel est le montant du ticket restaurant par jour travaillé ?"}
+{"id": "A11", "lang": "en", "answerable": true, "question": "How many days off do I get when my child is born?"}
+{"id": "A12", "lang": "en", "answerable": true, "question": "Who should I contact with a question about the HR chatbot?"}
+{"id": "A13", "lang": "en", "answerable": true, "question": "What is the meal allowance limit on business trips?"}
+{"id": "A14", "lang": "fr", "answerable": true, "question": "Quelle est la prime de partage de la valeur prévue l'an prochain ?"}
+{"id": "A15", "lang": "fr", "answerable": true, "question": "Comment signaler un comportement contraire à l'éthique ?"}
+{"id": "A16", "lang": "fr", "answerable": true, "question": "Ai-je le droit d'utiliser ChatGPT avec des données de patients ?"}
+{"id": "A17", "lang": "fr", "answerable": true, "question": "Qui est mon parrain le jour de mon arrivée ?"}
+{"id": "A18", "lang": "fr", "answerable": true, "question": "Quel taux de remboursement pour une prothèse dentaire ?"}
+{"id": "A19", "lang": "fr", "answerable": true, "question": "Puis-je communiquer mon mot de passe au support informatique ?"}
+{"id": "A20", "lang": "fr", "answerable": true, "question": "Combien de jours de congé en cas de décès d'un parent ?"}

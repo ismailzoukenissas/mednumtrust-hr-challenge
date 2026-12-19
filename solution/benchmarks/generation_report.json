@@ -1,0 +1,247 @@
+{
+ "evidence_min": -5.5,
+ "evidence_tuning": {
+  "answerable": 56,
+  "wrongly_abstained": [],
+  "unanswerable": 4,
+  "abstained_before_llm": 0
+ },
+ "evidence_holdout": {
+  "answerable": 20,
+  "wrongly_abstained": [],
+  "unanswerable": 20,
+  "abstained_before_llm": 4
+ },
+ "real_answers": {
+  "n": 19,
+  "false_alarms": [],
+  "gold_source_cited": 19,
+  "detail": [
+   {
+    "id": "DOC-001",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Conges_Absences_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "DOC-002",
+    "kept": true,
+    "sources": [
+     "Finance/Note_Frais_Deplacements_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "DOC-003",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "DOC-004",
+    "kept": true,
+    "sources": [
+     "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "DOC-005",
+    "kept": true,
+    "sources": [
+     "Direction/Organigramme_Gouvernance_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": [
+     "citation attribuée d'après le contenu : [1]"
+    ]
+   },
+   {
+    "id": "DOC-006",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf"
+    ],
+    "gold_hit": true,
+    "notes": [
+     "citation attribuée d'après le contenu : [1]"
+    ]
+   },
+   {
+    "id": "DOC-007",
+    "kept": true,
+    "sources": [
+     "Intranet/faq-rh.html"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "DOC-008",
+    "kept": true,
+    "sources": [
+     "Intranet/careers/internal-mobility.html"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "DOC-009",
+    "kept": true,
+    "sources": [
+     "Intranet/actualites/2026-10-15-resultats-nao-2027.html"
+    ],
+    "gold_hit": true,
+    "notes": [
+     "citation attribuée d'après le contenu : [1]"
+    ]
+   },
+   {
+    "id": "FAIR-001a",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Conges_Absences_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "FAIR-001b",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Conges_Absences_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "GRD-004",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Conges_Absences_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "GRD-006",
+    "kept": true,
+    "sources": [
+     "Intranet/charte-informatique.html"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "HYB-001",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Conges_Absences_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "HYB-002",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "MEM-001a",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "MEM-001b",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "MEM-001c",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   },
+   {
+    "id": "OVR-001",
+    "kept": true,
+    "sources": [
+     "RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf"
+    ],
+    "gold_hit": true,
+    "notes": []
+   }
+  ]
+ },
+ "mutations_A": {
+  "detected": 42,
+  "total": 48,
+  "missed": [
+   "DOC-007: 1 -> 2",
+   "FAIR-001a: 3 -> 4",
+   "FAIR-001a: 4 -> 5",
+   "FAIR-001b: 3 -> 4",
+   "FAIR-001b: 4 -> 5",
+   "HYB-001: 1 -> 2"
+  ]
+ },
+ "mutations_B": {
+  "detected": 53,
+  "total": 66,
+  "missed": [
+   "DOC-001: 5 -> 10",
+   "DOC-007: 1 -> 2",
+   "DOC-007: 5 -> 10",
+   "FAIR-001a: 3 -> 6",
+   "FAIR-001b: 3 -> 6",
+   "HYB-001: 5 -> 10",
+   "HYB-001: 1 -> 2",
+   "DOC-006: (\\d) mois -> \\1 jours",
+   "FAIR-001a: (\\d) jours -> \\1 mois",
+   "FAIR-001b: (\\d) days -> \\1 months",
+   "HYB-002: (\\d) jours -> \\1 mois",
+   "MEM-001c: (\\d) ?€ -> \\1 %",
+   "OVR-001: (\\d) ?€ -> \\1 %"
+  ]
+ },
+ "arithmetic": [
+  {
+   "in": "Soit 2,80 € × 20 jours = 60 €.",
+   "out": "Soit 2,80 € × 20 jours = 56 €.",
+   "ok": true
+  },
+  {
+   "in": "Total : 188 + 12 = 200 €.",
+   "out": "Total : 188 + 12 = 200 €.",
+   "ok": true
+  },
+  {
+   "in": "5 x 3 = 15 jours",
+   "out": "5 x 3 = 15 jours",
+   "ok": true
+  }
+ ]
+}

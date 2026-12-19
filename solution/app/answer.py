@@ -3,6 +3,9 @@
 Document answers: the LLM only sees the top passages (published documents only) and must cite the
 passages it used by number; `sources` lists only the documents actually cited, so citation precision is
 not diluted by everything the search returned (that list goes to `retrieved`).
+Deterministic checks around the LLM (app/grounding.py): no LLM call when the evidence is too weak,
+citations attributed from the content (never "passage 1 by default"), every figure verified against
+the cited passages, explicit calculations recomputed, [n] markers renumbered to match `sources`.
 """
 from __future__ import annotations
 
@@ -11,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from app import grounding as Gr
 from app.secure_sql import run_as_user
 from nl2sql import llm
 
@@ -47,6 +51,20 @@ Règles :
 
 Réponds uniquement par un JSON : {"answer": "...", "citations": [1, 2], "found": true}"""
 
+# Optional (changes the prompt, so off by default until the LLM cache is rebuilt): the model flags
+# passages that contradict each other on the requested value, and the assistant then abstains.
+CONFLICT_CHECK = os.getenv("ANSWER_CONFLICT_CHECK", "0") == "1"
+CONFLICT_RULE = ("\n- Si deux extraits donnent des valeurs différentes pour la même information (sans qu'une "
+                 "condition explique l'écart), ajoute \"conflict\": true et ne tranche pas.")
+CONFLICT = {"fr": "Les documents disponibles se contredisent sur ce point ({docs}). Je préfère ne pas trancher : "
+                  "merci de vérifier auprès du service RH.",
+            "en": "The available documents contradict each other on this point ({docs}). I would rather not "
+                  "decide: please check with the HR department."}
+UNSUPPORTED = {"fr": "Je ne peux pas confirmer cette information à partir des documents RH disponibles. "
+                     "Vous pouvez contacter le service RH pour plus de précisions.",
+               "en": "I cannot confirm this information from the available HR documents. "
+                     "Please contact the HR department for more details."}
+
 
 @dataclass
 class DocAnswer:
@@ -54,6 +72,7 @@ class DocAnswer:
     found: bool
     sources: list = field(default_factory=list)       # [{source_id, title, locator, chunk_id}]
     llm_calls: int = 0
+    checks: dict = field(default_factory=dict)        # grounding decisions, for the trace
 
 
 # Dates at which the corpus policies measure seniority: reference date (default), 1 January of the
@@ -105,28 +124,43 @@ def doc_answer(question: str, hits: list, titles: dict, lang: str, profile: dict
                style: str | None = None) -> DocAnswer:
     hits = hits[:N_PASSAGES]
     if not hits:
-        return DocAnswer(ABSTAIN[lang], False)
+        return DocAnswer(ABSTAIN[lang], False, checks={"evidence": "none"})
+    top = getattr(hits[0], "score", None)
+    if top is not None and top < Gr.EVIDENCE_MIN:          # evidence too weak: abstain without any LLM call
+        return DocAnswer(ABSTAIN[lang], False, checks={"evidence": "insufficient", "top_score": round(top, 2)})
     ctx = "\n\n".join(_passage_block(i + 1, h, titles) for i, h in enumerate(hits))
     prof = ("\n\nProfil de l'utilisateur (base SIRH) :\n" +
             "\n".join(f"- {k} : {v}" for k, v in profile.items() if v is not None)) if profile else ""
-    messages = [{"role": "system", "content": DOC_SYSTEM},
+    system = DOC_SYSTEM + (CONFLICT_RULE if CONFLICT_CHECK else "")
+    messages = [{"role": "system", "content": system},
                 {"role": "user", "content": f"lang = {lang}{STYLE.get(style, '')}\n\nExtraits :\n{ctx}{prof}\n\nQuestion : {question}"}]
     out, _ = llm.chat_json(messages, purpose="doc_answer", models=DOC_MODELS, max_tokens=1500)
     found = bool(out.get("found", True)) and bool((out.get("answer") or "").strip())
     if not found:
-        return DocAnswer(ABSTAIN[lang], False, llm_calls=1)
+        return DocAnswer(ABSTAIN[lang], False, llm_calls=1, checks={"evidence": "model_abstained"})
     text = str(out["answer"]).strip()
     cited = [int(c) for c in (out.get("citations") or []) if str(c).isdigit()]
     cited += [int(c) for c in re.findall(r"\[(\d+)\]", text)]
-    cited = [c for c in dict.fromkeys(cited) if 1 <= c <= len(hits)] or [1]
-    sources, seen = [], set()
-    for c in cited:
+    if CONFLICT_CHECK and out.get("conflict"):
+        docs = ", ".join(dict.fromkeys(titles.get(hits[c - 1].source_id, hits[c - 1].source_id)
+                                       for c in cited if 1 <= c <= len(hits)))
+        return DocAnswer(CONFLICT[lang].format(docs=docs or "—"), False, llm_calls=1, checks={"evidence": "conflict"})
+    g = Gr.ground(text, cited, [h.content for h in hits], profile, question)
+    checks = {"evidence": "ok", "cited": g.cited, "notes": g.notes}
+    if not g.supported:
+        checks.update(evidence="unsupported", unsupported=g.unsupported)
+        return DocAnswer(UNSUPPORTED[lang], False, llm_calls=1, checks=checks)
+    sources, pos, source_of = [], {}, {}
+    for c in g.cited:
         h = hits[c - 1]
-        if h.source_id not in seen:
-            seen.add(h.source_id)
+        if not h.locator:                                   # a citation must point somewhere precise
+            checks.setdefault("notes", []).append(f"passage [{c}] sans localisation")
+        if h.source_id not in pos:
+            pos[h.source_id] = len(sources) + 1
             sources.append({"source_id": h.source_id, "title": titles.get(h.source_id, h.source_id),
                             "locator": h.locator, "chunk_id": str(h.chunk_id)})
-    return DocAnswer(text, True, sources, llm_calls=1)
+        source_of[c] = pos[h.source_id]
+    return DocAnswer(Gr.renumber(g.text, g.cited, source_of), True, sources, llm_calls=1, checks=checks)
 
 
 def _fmt(v) -> str:

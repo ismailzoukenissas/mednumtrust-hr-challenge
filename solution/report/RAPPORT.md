@@ -412,6 +412,32 @@ Au premier passage, SQL-008 (« Combien de jours de congés payés me reste-t-il
 
 **Sortie.** Les caractères `<` et `>` sont échappés : la réponse ne contient jamais de HTML actif.
 
+### Contrôles déterministes autour de la génération (`app/grounding.py`, `benchmarks/generation_eval.py`)
+
+Ces contrôles n'appellent pas le LLM. Le prompt de génération n'a pas changé.
+
+1. **Preuves insuffisantes → abstention sans LLM.** Si le meilleur extrait reranké score sous −5,5, l'assistant s'abstient directement.
+   - Le seuil a d'abord été fixé à −4,5, sous la plus faible question légitime du jeu de réglage (−4,14 sur 56 questions).
+   - Mais en conditions réelles, une question de suivi reformulée (MEM-001c, « Et pour l'équipement de la maison ? », bien répondue) obtenait −4,69. Le seuil a donc été abaissé pour garder une marge.
+   - Sur un jeu tenu à l'écart (`evidence_holdout.jsonl`, 20 questions hors corpus et 20 reformulations légitimes, écrit avant toute mesure) : 4 / 20 questions hors corpus s'abstiennent sans appel au LLM, et 0 / 20 questions légitimes sont bloquées.
+   - Le gain est modeste : le reranker sépare mal les deux cas (un hors-corpus monte à +4,98). Les autres cas restent jugés par le LLM (`found: false`).
+2. **Fin de la citation automatique.** Avant, une réponse sans numéro de citation se voyait attribuer l'extrait n° 1. Désormais, la citation est attribuée d'après le contenu : l'extrait qui contient les chiffres de la réponse, à défaut ses mots distinctifs. Si aucun extrait ne la soutient, l'assistant s'abstient. En direct, les 9 réponses DOC du dev étaient sans numéro ; toutes ont été attribuées au bon document.
+3. **Vérification des chiffres.** Chaque chiffre de la réponse doit se retrouver dans un extrait cité, dans le profil ou dans la question, avec la même unité (« 6 jours » n'est pas validé par « 6 mois »). Un pourcentage écrit dans l'extrait est aussi accepté (60 % de 188 € → 75,20 €). Un chiffre présent seulement dans un autre extrait ajoute cet extrait aux citations. Un chiffre introuvable remplace la réponse par « Je ne peux pas confirmer cette information… ».
+4. **Calculs.** Une opération écrite dans la réponse (« 2,80 € × 20 jours = 60 € ») est recalculée et corrigée (→ 56 €). L'ancienneté est déjà calculée par le code (§ 10, chemin hybride).
+5. **Citations et localisations.** Les numéros [n] du texte sont renumérotés pour désigner la n-ième entrée de `sources`. Un numéro qui ne correspond à aucun extrait est retiré, et une citation sans localisation est signalée dans la trace.
+6. **Contradictions** (option `ANSWER_CONFLICT_CHECK=1`). Le LLM signale deux extraits qui se contredisent, et l'assistant s'abstient en nommant les documents. Cette option modifie le prompt ; elle est désactivée tant que le cache LLM n'a pas été reconstruit, et n'a donc pas encore été mesurée.
+
+**Mesures sans LLM.** On rejoue les 19 vraies réponses documentaires du dernier passage en direct :
+
+| Contrôle | Résultat |
+|---|---|
+| Fausses alertes (bonne réponse transformée en abstention) | **0 / 19** |
+| Document officiel (`gold_sources`) cité | **19 / 19** |
+| Réponses faussées détectées, famille A (+1, ×1,15 ; utilisée pour régler) | 42 / 48 |
+| Réponses faussées détectées, famille B (×2, unité échangée ; tenue à l'écart) | 53 / 66 |
+
+Les cas non détectés ont une valeur faussée qui figure déjà, avec la même unité, dans l'extrait cité. Par exemple, l'extrait sur la naissance contient à la fois « 3 jours » et « 4 jours ». Une vérification par chiffres ne peut pas les distinguer ; il faudrait une vérification phrase par phrase (inférence textuelle), qui serait coûteuse sur CPU (§ 2).
+
 ### Résultats (correcteur officiel `eval/evaluate.py`, jeu de dev, 43 questions)
 
 | Métrique | Passage 1 | Passage 2 (après correctifs) |
@@ -680,6 +706,7 @@ python -m benchmarks.nl2sql_eval --mode full               # NL2SQL (aussi : doc
 uvicorn app.main:app --port 8000                           # API du chatbot
 python -m benchmarks.feedback_eval                         # apprentissage par feedback + anti-empoisonnement + mémoire
 python -m benchmarks.isolation_eval                        # isolation des sessions, propriété du feedback, minimisation (sans LLM)
+python -m benchmarks.generation_eval                       # contrôles de génération : seuil de preuve, citations, chiffres (sans LLM)
 python -m benchmarks.dev_replay                            # ré-évaluation hors ligne du dev (puis evaluate.py --responses)
 python -m benchmarks.guardrail_eval                        # garde-fous (GUARD_SET=guardrail_holdout.jsonl GUARD_ROUTER=1 pour le jeu tenu à l'écart)
 python ../eval/evaluate.py --questions ../eval/questions_dev.jsonl --config ../eval/eval_config.json --endpoint http://localhost:8000 --team step6 --out results

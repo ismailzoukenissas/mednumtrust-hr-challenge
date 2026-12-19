@@ -188,7 +188,7 @@ class Assistant:
             da = A.doc_answer(rt.question, hits, self.titles, rt.lang, profile, style=prefs.get("answer_style"))
         except llm.LLMError:
             return {**base, "answer": UNAVAILABLE[rt.lang], "error": "llm unavailable"}, trace
-        trace.update(generate_ms=round((time.perf_counter() - t) * 1000), found=da.found, used_profile=bool(profile),
+        trace.update(generate_ms=round((time.perf_counter() - t) * 1000), found=da.found, grounding=da.checks, used_profile=bool(profile),
                      llm_calls=trace["llm_calls"] + da.llm_calls)
         if not da.found and rt.route != "sql":              # not in the documents: maybe recorded HR data
             res = self.nl2sql.run(rt.question, employee_id, role, qvec=qvec)
