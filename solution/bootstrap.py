@@ -4,7 +4,9 @@
   python -m bootstrap --force    rebuild documents, embeddings and knowledge base
 
 Steps (each skipped when its output is already in the database):
-  1. wait for PostgreSQL
+  1. wait for PostgreSQL, then apply the schema migrations: db/init/NN_*.sql with NN >= 04. PostgreSQL
+     only runs db/init on an EMPTY volume, so an existing installation would otherwise never receive a
+     table added later (kb.proposals). Each file is idempotent and recorded in public.schema_migrations.
   2. ingestion            documents → docs.documents / docs.chunks        (ingestion.run_ingestion)
   3. chunk embeddings     docs.chunk_embeddings                           (rag.embed_chunks; vectors cached
                                                                            in data/embeddings_*.npz)
@@ -16,6 +18,7 @@ through feedback (kb.glossary / kb.business_rules with origin 'feedback').
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 import time
@@ -23,6 +26,9 @@ import time
 import psycopg
 
 from settings import db_url
+
+SOL = __import__("pathlib").Path(__file__).resolve().parent
+FIRST_MIGRATION = 4          # 00-03 create the initial schema and load the seed data (fresh volume only)
 
 
 def wait_for_db(timeout_s: int = 120) -> None:
@@ -43,6 +49,25 @@ def count(sql: str, *args) -> int:
         return c.execute(sql, args).fetchone()[0]
 
 
+def migrate() -> list[str]:
+    """Applies the db/init files numbered >= FIRST_MIGRATION that are not recorded yet."""
+    applied = []
+    with psycopg.connect(db_url("admin"), autocommit=True) as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS public.schema_migrations (
+                         filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())""")
+        done = {r[0] for r in c.execute("SELECT filename FROM public.schema_migrations")}
+        for f in sorted((SOL / "db" / "init").glob("*.sql")):
+            m = re.match(r"(\d+)_", f.name)
+            if not m or int(m.group(1)) < FIRST_MIGRATION or f.name in done:
+                continue
+            with c.transaction():
+                c.execute(f.read_text(encoding="utf-8"))
+                c.execute("INSERT INTO public.schema_migrations (filename) VALUES (%s)", (f.name,))
+            applied.append(f.name)
+    print(f"[bootstrap] migrations: {', '.join(applied) if applied else 'up to date'}", flush=True)
+    return applied
+
+
 def step(name: str, module: str) -> None:
     print(f"[bootstrap] {name} …", flush=True)
     t0 = time.time()
@@ -55,6 +80,7 @@ def main():
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
     wait_for_db()
+    migrate()
     from rag.embedder import EMBED_TAG
 
     if a.force or count("SELECT count(*) FROM docs.chunks") == 0:

@@ -15,7 +15,8 @@
  "real_answers": {
   "n": 19,
   "false_alarms": [],
-  "gold_source_cited": 19,
+  "labelled": 17,
+  "gold_source_cited": 17,
   "detail": [
    {
     "id": "DOC-001",
@@ -23,6 +24,7 @@
     "sources": [
      "RH-Politiques/Politique_Conges_Absences_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -32,6 +34,7 @@
     "sources": [
      "Finance/Note_Frais_Deplacements_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -41,6 +44,7 @@
     "sources": [
      "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -50,6 +54,7 @@
     "sources": [
      "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -59,6 +64,7 @@
     "sources": [
      "Direction/Organigramme_Gouvernance_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": [
      "citation attribuée d'après le contenu : [1]"
@@ -70,6 +76,7 @@
     "sources": [
      "RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": [
      "citation attribuée d'après le contenu : [1]"
@@ -81,6 +88,7 @@
     "sources": [
      "Intranet/faq-rh.html"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -90,6 +98,7 @@
     "sources": [
      "Intranet/careers/internal-mobility.html"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -99,6 +108,7 @@
     "sources": [
      "Intranet/actualites/2026-10-15-resultats-nao-2027.html"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": [
      "citation attribuée d'après le contenu : [1]"
@@ -110,6 +120,7 @@
     "sources": [
      "RH-Politiques/Politique_Conges_Absences_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -119,6 +130,7 @@
     "sources": [
      "RH-Politiques/Politique_Conges_Absences_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -128,7 +140,8 @@
     "sources": [
      "RH-Politiques/Politique_Conges_Absences_2026.pdf"
     ],
-    "gold_hit": true,
+    "labelled": false,
+    "gold_hit": null,
     "notes": []
    },
    {
@@ -137,7 +150,8 @@
     "sources": [
      "Intranet/charte-informatique.html"
     ],
-    "gold_hit": true,
+    "labelled": false,
+    "gold_hit": null,
     "notes": []
    },
    {
@@ -146,6 +160,7 @@
     "sources": [
      "RH-Politiques/Politique_Conges_Absences_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -155,6 +170,7 @@
     "sources": [
      "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -164,6 +180,7 @@
     "sources": [
      "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -173,6 +190,7 @@
     "sources": [
      "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -182,6 +200,7 @@
     "sources": [
      "RH-Politiques/Politique_Teletravail_v3_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    },
@@ -191,6 +210,7 @@
     "sources": [
      "RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf"
     ],
+    "labelled": true,
     "gold_hit": true,
     "notes": []
    }

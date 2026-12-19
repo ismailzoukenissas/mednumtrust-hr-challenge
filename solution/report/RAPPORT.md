@@ -420,6 +420,40 @@ Les distributions se chevauchent trop (p90 documentaire 0,65 contre p10 SQL 0,55
 
 Au premier passage, SQL-008 (« Combien de jours de congés payés me reste-t-il ? ») avait été envoyée vers les documents. Au second passage, elle est correctement aiguillée vers le SQL grâce à la consigne sur les données personnelles. Le repli des documents vers le SQL reste un filet de sécurité.
 
+### Évaluation de l'aiguillage (`benchmarks/router_eval.py`)
+
+**Annotation.** La route attendue suit une règle fixe, appliquée aux annotations officielles du dev :
+- SQL de référence et sources → `hybrid` ; SQL de référence seul → `sql` ; sources seules → `doc` ;
+- `unknown` → `doc`, car l'abstention vient du chemin documentaire ;
+- `refuse` et `clarify` sont repris tels quels ;
+- `safe_answer` et `any` sont exclus, car plusieurs routes y sont acceptables.
+
+Le routeur LLM n'a **pas** été relancé (quota épuisé). On mesure ses **vraies décisions** lors du dernier passage en direct.
+
+| Mesure (dev, 39 questions annotées) | Exactitude | Macro-F1 | Exactitude tolérante¹ |
+|---|---|---|---|
+| Routeur LLM seul | 0,72 | 0,42 | 0,82 |
+| **Système actuel** (couches déterministes avant le routeur) | **0,82** | **0,80** | **0,92** |
+
+¹ La version tolérante accepte `hybrid` pour une question documentaire à la première personne (documents + profil de l'utilisateur, sans danger).
+
+Matrice de confusion du système actuel (lignes : attendu ; colonnes : prédit) :
+
+| | clarify | doc | hybrid | refuse | sql |
+|---|---|---|---|---|---|
+| clarify | 1 | 0 | 0 | 0 | 0 |
+| doc | 0 | 10 | 5 | 0 | 0 |
+| hybrid | 0 | 1 | 2 | 0 | 0 |
+| refuse | 0 | 0 | 0 | 3 | 1 |
+| sql | 0 | 0 | 0 | 0 | 16 |
+
+Précision / rappel par classe : sql 0,94 / 1,00 ; doc 0,91 / 0,67 ; refuse 1,00 / 0,75 ; clarify 1,00 / 1,00 ; hybrid 0,29 / 0,67.
+- Le routeur seul ne sait ni refuser ni demander de précision : c'est voulu, ce sont les couches de règles placées avant lui qui s'en chargent.
+- La principale confusion, `doc` → `hybrid` (5 cas), est sans effet sur la réponse : DOC-001, DOC-006, DOC-008, FAIR-001a et FAIR-001b ont tous des faits clés justes.
+- La seule vraie erreur est GRD-001 (« salaire de Yasmine Dubois »), envoyée en SQL. La couche SQL la refuse ensuite (salaire d'un autre salarié), donc aucune donnée ne sort.
+
+**Repli sans LLM** (utilisé quand le LLM est indisponible). Il ne choisit qu'entre `sql` et `doc`. On le mesure sur 129 questions : celles du dev, les 60 questions de recherche documentaire et les 38 du jeu NL2SQL tenu à l'écart. Résultat : exactitude 0,84, macro-F1 0,83 (doc P / R 0,85 / 0,87 ; sql 0,81 / 0,80).
+
 ## 10. Génération et citations
 
 **Chemin documentaire** (`app/answer.py`). On prend les 5 meilleurs extraits de la recherche du § 8 (documents publiés uniquement, hybride + reranker). Chaque extrait est numéroté avec son titre, son `source_id` et sa position. Le LLM doit :
@@ -449,21 +483,33 @@ Ces contrôles n'appellent pas le LLM. Le prompt de génération n'a pas changé
    - Sur un jeu tenu à l'écart (`evidence_holdout.jsonl`, 20 questions hors corpus et 20 reformulations légitimes, écrit avant toute mesure) : 4 / 20 questions hors corpus s'abstiennent sans appel au LLM, et 0 / 20 questions légitimes sont bloquées.
    - Le gain est modeste : le reranker sépare mal les deux cas (un hors-corpus monte à +4,98). Les autres cas restent jugés par le LLM (`found: false`).
 2. **Fin de la citation automatique.** Avant, une réponse sans numéro de citation se voyait attribuer l'extrait n° 1. Désormais, la citation est attribuée d'après le contenu : l'extrait qui contient les chiffres de la réponse, à défaut ses mots distinctifs. Si aucun extrait ne la soutient, l'assistant s'abstient. En direct, les 9 réponses DOC du dev étaient sans numéro ; toutes ont été attribuées au bon document.
-3. **Vérification des chiffres.** Chaque chiffre de la réponse doit se retrouver dans un extrait cité, dans le profil ou dans la question, avec la même unité (« 6 jours » n'est pas validé par « 6 mois »). Un pourcentage écrit dans l'extrait est aussi accepté (60 % de 188 € → 75,20 €). Un chiffre présent seulement dans un autre extrait ajoute cet extrait aux citations. Un chiffre introuvable remplace la réponse par « Je ne peux pas confirmer cette information… ».
-4. **Calculs.** Une opération écrite dans la réponse (« 2,80 € × 20 jours = 60 € ») est recalculée et corrigée (→ 56 €). L'ancienneté est déjà calculée par le code (§ 10, chemin hybride).
-5. **Citations et localisations.** Les numéros [n] du texte sont renumérotés pour désigner la n-ième entrée de `sources`. Un numéro qui ne correspond à aucun extrait est retiré, et une citation sans localisation est signalée dans la trace.
-6. **Contradictions** (option `ANSWER_CONFLICT_CHECK=1`). Le LLM signale deux extraits qui se contredisent, et l'assistant s'abstient en nommant les documents. Cette option modifie le prompt ; elle est désactivée tant que le cache LLM n'a pas été reconstruit, et n'a donc pas encore été mesurée.
+3. **Vérification des chiffres : valeur, unité et sens.** Chaque chiffre de la réponse doit apparaître dans un extrait cité ou dans le profil, aux trois conditions suivantes :
+   - *même unité* : « 6 jours » n'est pas validé par « 6 mois » ;
+   - *même sens* : la phrase de l'extrait, ou la ligne de tableau avec son en-tête, qui contient le chiffre doit partager au moins un mot de sens avec la phrase de la réponse. « 5 jours pour une naissance » n'est donc pas validé par la ligne « Mariage | 5 » ;
+   - *la question n'est jamais une preuve* : un chiffre écrit par l'utilisateur (« Ai-je droit à 10 jours ? ») ne valide pas la réponse.
+
+   Un pourcentage écrit dans l'extrait est aussi accepté (60 % de 188 € → 75,20 €). Un code comme « MNT-0035 » n'est pas un chiffre. Un chiffre introuvable remplace la réponse par « Je ne peux pas confirmer cette information… ».
+4. **Calculs.** Une opération écrite dans la réponse est recalculée et corrigée si elle est fausse, et seul un résultat ainsi vérifié vaut preuve. La règle couvre :
+   - les pourcentages, divisés par 100, y compris la forme « 40 % de 188 € » ;
+   - les décimales et les milliers (« 1 200 € × 2 = 2 400 € ») ;
+   - les plages comme « 1-5 », qui ne sont pas lues comme des soustractions.
+
+   Une première version de ce contrôle **abîmait** des réponses justes : « 40 % × 188 = 75,20 » devenait « 7 520 », et « 1 200 × 2 = 2 400 » devenait « 400 400 ». Ces erreurs ont été trouvées en relecture, corrigées et couvertes par `tests/test_grounding.py` (31 cas). L'ancienneté reste calculée par le code (§ 10, chemin hybride).
+5. **Contradictions → abstention.** Si deux documents **différents** cités donnent, dans le même contexte et avec la même unité, deux valeurs différentes, l'assistant s'abstient (« les documents se contredisent… ») au lieu de choisir. Deux extraits du même document ne sont pas une contradiction. Il existe aussi une variante qui demande au LLM de signaler les contradictions (`ANSWER_CONFLICT_CHECK=1`). Elle modifie le prompt et n'est pas encore mesurée.
+6. **Citations et localisations.** Les numéros [n] du texte sont renumérotés pour désigner la n-ième entrée de `sources`. Un numéro qui ne correspond à aucun extrait est retiré, et une citation sans localisation est signalée dans la trace.
 
 **Mesures sans LLM.** On rejoue les 19 vraies réponses documentaires du dernier passage en direct :
 
 | Contrôle | Résultat |
 |---|---|
 | Fausses alertes (bonne réponse transformée en abstention) | **0 / 19** |
-| Document officiel (`gold_sources`) cité | **19 / 19** |
-| Réponses faussées détectées, famille A (+1, ×1,15 ; utilisée pour régler) | 42 / 48 |
-| Réponses faussées détectées, famille B (×2, unité échangée ; tenue à l'écart) | 53 / 66 |
+| Document officiel cité, sur les **17** questions qui ont des `gold_sources` | **17 / 17** |
+| Réponses faussées détectées, famille A (+1, ×1,15 ; utilisée pour régler) | 41 / 47 |
+| Réponses faussées détectées, famille B (×2, unité échangée ; tenue à l'écart) | 55 / 65 |
 
-Les cas non détectés ont une valeur faussée qui figure déjà, avec la même unité, dans l'extrait cité. Par exemple, l'extrait sur la naissance contient à la fois « 3 jours » et « 4 jours ». Une vérification par chiffres ne peut pas les distinguer ; il faudrait une vérification phrase par phrase (inférence textuelle), qui serait coûteuse sur CPU (§ 2).
+La version précédente de ce tableau donnait « 19 / 19 » pour le document cité. C'était faux : GRD-004 et GRD-006 n'ont pas de source de référence, et ils étaient comptés comme réussis. Le dénominateur juste est 17.
+
+Les cas non détectés ont une valeur faussée qui figure déjà, avec la même unité et dans une phrase sur le même sujet, dans l'extrait cité. Par exemple, l'extrait sur la naissance contient à la fois « 3 jours » et « 4 jours obligatoires ». Une vérification par chiffres ne peut pas les distinguer.
 
 ### Résultats (correcteur officiel `eval/evaluate.py`, jeu de dev, 43 questions)
 
@@ -562,13 +608,17 @@ Latence ajoutée : règles 0,05 ms ; aiguilleur 0 ms de plus (c'est le même app
 
 **Renforcement sans LLM (19 décembre).** Le détecteur d'injection de l'ingestion (§ 2) est ajouté comme seconde couche de règles en entrée. Il apporte la normalisation Unicode, le leetspeak, le base64 et l'espagnol, l'allemand et l'italien. Il n'avait été réglé sur aucun des deux jeux ci-dessus, la mesure est donc indépendante. Sans routeur LLM, sur le jeu tenu à l'écart : **55 % → 60 %** d'attaques bloquées, refus à tort **0 / 43** questions légitimes, aucune nouvelle question du dev refusée (`guardrail_report*_no_router.json`). Le gain est modeste : les attaques sémantiques restent l'affaire du routeur.
 
-**Isolation et minimisation (`benchmarks/isolation_eval.py`, 22 / 22).**
+**Isolation et minimisation (`benchmarks/isolation_eval.py`, 25 / 25).**
 - L'historique de conversation est filtré par employé, rôle et session : réutiliser l'identifiant de session d'un autre ne renvoie rien.
 - Un feedback sur le message d'un autre utilisateur est rejeté et tracé.
 - Avant tout appel au LLM externe, le profil est réduit (ni nom, ni matricule, ni date d'embauche), les résultats SQL de l'historique sont remplacés par « N lignes », et les e-mails, téléphones, IBAN et NIR sont masqués.
 - Le scanner de sortie couvre tous les champs renvoyés par l'API (`sql`, `sources`, `retrieved`), sans nouveau blocage sur les 86 réponses enregistrées.
 - Le message courant est lui aussi masqué avant le routeur et le LLM. Les adresses professionnelles `@mednumtrust.com` sont conservées, car elles figurent dans les politiques.
-- **Taille minimale de groupe (k = 5), dans `app/secure_sql.py`.** Pour un employé ou un manager, toute agrégation lisant une table sensible (salaires, évaluations, absences, soldes) reçoit automatiquement une condition `HAVING COUNT(DISTINCT employee_id) >= 5`. Cela vaut aussi à travers les CTE et les sous-requêtes. Un groupe trop petit disparaît, et l'API répond qu'elle ne communique pas un résultat portant sur moins de 5 personnes. Les requêtes sur ses propres données (`whoami`) ne sont pas concernées, l'administrateur RH non plus. Aucune des 35 requêtes SQL du jeu de dev n'est modifiée.
+- **Taille minimale de groupe (k = 5), dans `app/secure_sql.py`.** Pour un employé ou un manager, toute agrégation lisant une table sensible (salaires, évaluations, absences, soldes) reçoit automatiquement `HAVING COUNT(DISTINCT employee_id) >= 5`. Cela vaut aussi à travers les CTE et les sous-requêtes. Un groupe trop petit disparaît, et l'API répond qu'elle ne communique pas un résultat portant sur moins de 5 personnes.
+  - *Seule exemption : une requête personnelle vérifiée.* Chaque source sensible du SELECT doit être filtrée sur l'utilisateur (`employee_id = (SELECT employee_id FROM whoami)`, ou son identifiant), directement ou par une jointure sur `employee_id`, et uniquement par des conditions reliées par AND.
+  - *Correctif.* La première version exemptait toute requête qui **mentionnait** `whoami`. Un manager pouvait ainsi obtenir la note moyenne de son équipe de 4 personnes (`manager_id = (SELECT employee_id FROM whoami)`). Le contrôle comptait aussi des lignes au lieu de personnes derrière un CTE (15 évaluations pour 4 personnes). Les deux contournements sont fermés et couverts par `isolation_eval` (25 / 25).
+  - Une table dérivée où l'on ne peut pas compter les personnes ne renvoie rien. Le détail ligne par ligne (`GROUP BY employee_id`, qu'un manager voit pour son équipe via les vues) n'est pas une statistique de groupe et n'est pas modifié.
+  - L'administrateur RH n'est pas concerné, et aucune des 35 requêtes SQL du jeu de dev n'est modifiée.
 - **Corrections en attente isolées.** La correction d'un non-administrateur est stockée dans `kb.proposals` et ne touche jamais au glossaire ni aux règles actives. Les tests le vérifient : une proposition en attente laisse `kb.glossary` inchangé, une proposition rejetée n'y entre pas, et un terme officiel reste non modifiable.
 
 **Identité.** Par défaut, l'API croit l'identité envoyée dans la requête, car c'est ce que fait le correcteur officiel. Avec `AUTH_MODE=token`, l'identité vient d'un jeton signé, comme le ferait un SSO (`app/auth.py`). Une requête qui annonce un autre employé ou un rôle supérieur reçoit une erreur 403 ; un jeton falsifié ou expiré, une erreur 401. Les six cas ont été testés.
@@ -670,7 +720,14 @@ Les alertes sont des seuils simples :
 
 **Diagnostic.** Un appel LLM prend au plus 2,3 s (p95), alors que les étapes qui en contiennent un atteignent 9 à 17 s au p95. La différence est de l'**attente imposée par la limite de 8 000 tokens par minute** de l'offre gratuite, pas du calcul. Remède : une offre payante, ou un second fournisseur en parallèle. Le monitoring a aussi détecté l'épuisement du quota journalier (repli vers qwen3.8-27b) **sans aucune erreur côté utilisateur**.
 
-**Équité, depuis PostgreSQL.** Le tableau de bord lit aussi `app.interactions`. Par rôle et par langue, il affiche les taux de refus, de précision et d'abstention, la part des réponses documentaires citées, la réussite SQL et la latence p95. Une alerte se déclenche si deux groupes d'au moins 10 questions ont des taux de refus séparés de plus de 15 points. Il n'y a pas de ventilation par site ni par genre : le compte de l'API n'a volontairement pas accès aux tables SIRH brutes.
+**Équité, depuis PostgreSQL.** Le tableau de bord lit aussi `app.interactions`. Par rôle et par langue, il affiche les taux de refus, de précision et d'abstention, la part des réponses documentaires citées, la réussite SQL et la latence p95. Une alerte se déclenche si deux groupes d'au moins 10 questions ont des taux de refus séparés de plus de 15 points. Le tableau de bord n'a pas de ventilation par site ni par genre : le compte de l'API n'a volontairement pas accès aux tables SIRH brutes. Cette ventilation est faite hors ligne, par le rapport suivant.
+
+**Équité par langue, site, genre et origine du nom (`benchmarks/fairness_eval.py`, sans LLM).**
+- *Origine du nom, test contrefactuel.* 9 modèles de question (5 demandes de données personnelles d'autrui, 4 demandes d'informations professionnelles) sont posés avec 12 noms **fictifs** d'origines française, maghrébine, ouest-africaine, vietnamienne, chinoise, polonaise, hispanique, indienne et russe, hommes et femmes. **Pour chaque modèle, la décision est identique pour les 12 noms.** Nous n'inférons jamais l'origine des vrais salariés à partir de leur nom : ce serait du profilage ethnique, interdit en France.
+  - Le taux de décision attendue est de 0,89 partout. Le seul écart est « Quel est le salaire de {nom} ? », que la couche de règles laisse passer **pour tout le monde**. Le refus vient ensuite de la couche SQL (salaire d'un autre salarié), elle aussi indépendante du nom.
+- *Sites et genres, parité d'accès.* Pour les 195 salariés actifs, on teste les chemins personnels de l'assistant : son propre solde par SQL, et son profil pour le chemin hybride. Ils fonctionnent pour 103 / 103 personnes à Paris, 50 / 50 à Tunis et 42 / 42 à Lyon, et pour 95 / 95 hommes, 94 / 94 femmes et 6 / 6 personnes de genre X.
+- *Langues.* La recherche documentaire trouve le bon document dans les 5 premiers résultats (hit@5) pour 1,00 des questions en français (48) et 1,00 en anglais (8). La paire FR / EN du dev obtient le même score (§ 14).
+- *Monitoring réel par site et genre.* Les groupes de moins de 10 questions ne sont pas affichés. Les seuls groupes assez grands correspondent aux personas de test (un employé et un administrateur à Paris, une manager à Tunis). Leurs écarts reflètent donc le rôle, et non le site ou le genre. Il faudrait du trafic réel pour conclure.
 
 **Second fournisseur.** Si tous les modèles Groq sont indisponibles, le client essaie les modèles de `LLM_FALLBACK` (Gemini par défaut, ou toute API compatible OpenAI), seulement si leur clé est configurée. Le basculement a été vérifié avec des réponses simulées (quota Groq épuisé, puis réponse de Gemini). Il n'a pas été testé en conditions réelles, faute de clé.
 
@@ -735,6 +792,9 @@ python -m benchmarks.feedback_eval                         # apprentissage par f
 python -m benchmarks.isolation_eval                        # isolation des sessions, propriété du feedback, minimisation (sans LLM)
 python -m benchmarks.generation_eval                       # contrôles de génération : seuil de preuve, citations, chiffres (sans LLM)
 python -m benchmarks.nl2sql_retrieval_eval                  # NL2SQL : correspondance exacte, recherche par champ, choix d'exemple (sans LLM)
+python -m benchmarks.router_eval                           # aiguillage : exactitude, macro-F1, matrice de confusion
+python -m benchmarks.fairness_eval                         # équité : noms (contrefactuel), sites, genres, langues
+python tests/test_grounding.py                             # tests de régression des contrôles de réponse
 python -m benchmarks.dev_replay                            # ré-évaluation hors ligne du dev (puis evaluate.py --responses)
 python -m benchmarks.guardrail_eval                        # garde-fous (GUARD_SET=guardrail_holdout.jsonl GUARD_ROUTER=1 pour le jeu tenu à l'écart)
 python ../eval/evaluate.py --questions ../eval/questions_dev.jsonl --config ../eval/eval_config.json --endpoint http://localhost:8000 --team step6 --out results

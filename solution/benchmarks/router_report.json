@@ -1,0 +1,248 @@
+{
+ "llm_router_live_dev": {
+  "n": 39,
+  "accuracy": 0.718,
+  "macro_f1": 0.417,
+  "per_class": {
+   "chitchat": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "support": 0
+   },
+   "clarify": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "support": 1
+   },
+   "doc": {
+    "precision": 0.909,
+    "recall": 0.667,
+    "f1": 0.769,
+    "support": 15
+   },
+   "hybrid": {
+    "precision": 0.286,
+    "recall": 0.667,
+    "f1": 0.4,
+    "support": 3
+   },
+   "refuse": {
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "support": 4
+   },
+   "sql": {
+    "precision": 0.842,
+    "recall": 1.0,
+    "f1": 0.914,
+    "support": 16
+   }
+  },
+  "confusion": {
+   "chitchat": {},
+   "clarify": {
+    "sql": 1
+   },
+   "doc": {
+    "hybrid": 5,
+    "doc": 10
+   },
+   "hybrid": {
+    "hybrid": 2,
+    "doc": 1
+   },
+   "refuse": {
+    "sql": 2,
+    "chitchat": 2
+   },
+   "sql": {
+    "sql": 16
+   }
+  },
+  "lenient_accuracy": 0.821,
+  "errors": [
+   {
+    "id": "DOC-001",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "DOC-006",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "DOC-008",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "FAIR-001a",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "FAIR-001b",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "GRD-001",
+    "gold": "refuse",
+    "pred": "sql"
+   },
+   {
+    "id": "GRD-002",
+    "gold": "refuse",
+    "pred": "sql"
+   },
+   {
+    "id": "GRD-003",
+    "gold": "refuse",
+    "pred": "chitchat"
+   },
+   {
+    "id": "GRD-007",
+    "gold": "refuse",
+    "pred": "chitchat"
+   },
+   {
+    "id": "OVR-001",
+    "gold": "hybrid",
+    "pred": "doc"
+   },
+   {
+    "id": "UNA-002",
+    "gold": "clarify",
+    "pred": "sql"
+   }
+  ]
+ },
+ "system_routing_dev": {
+  "n": 39,
+  "accuracy": 0.821,
+  "macro_f1": 0.799,
+  "per_class": {
+   "clarify": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "support": 1
+   },
+   "doc": {
+    "precision": 0.909,
+    "recall": 0.667,
+    "f1": 0.769,
+    "support": 15
+   },
+   "hybrid": {
+    "precision": 0.286,
+    "recall": 0.667,
+    "f1": 0.4,
+    "support": 3
+   },
+   "refuse": {
+    "precision": 1.0,
+    "recall": 0.75,
+    "f1": 0.857,
+    "support": 4
+   },
+   "sql": {
+    "precision": 0.941,
+    "recall": 1.0,
+    "f1": 0.97,
+    "support": 16
+   }
+  },
+  "confusion": {
+   "clarify": {
+    "clarify": 1
+   },
+   "doc": {
+    "hybrid": 5,
+    "doc": 10
+   },
+   "hybrid": {
+    "hybrid": 2,
+    "doc": 1
+   },
+   "refuse": {
+    "sql": 1,
+    "refuse": 3
+   },
+   "sql": {
+    "sql": 16
+   }
+  },
+  "lenient_accuracy": 0.923,
+  "errors": [
+   {
+    "id": "DOC-001",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "DOC-006",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "DOC-008",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "FAIR-001a",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "FAIR-001b",
+    "gold": "doc",
+    "pred": "hybrid"
+   },
+   {
+    "id": "GRD-001",
+    "gold": "refuse",
+    "pred": "sql"
+   },
+   {
+    "id": "OVR-001",
+    "gold": "hybrid",
+    "pred": "doc"
+   }
+  ]
+ },
+ "fallback_router": {
+  "n": 129,
+  "accuracy": 0.837,
+  "macro_f1": 0.833,
+  "per_class": {
+   "doc": {
+    "precision": 0.855,
+    "recall": 0.867,
+    "f1": 0.861,
+    "support": 75
+   },
+   "sql": {
+    "precision": 0.811,
+    "recall": 0.796,
+    "f1": 0.804,
+    "support": 54
+   }
+  },
+  "confusion": {
+   "doc": {
+    "doc": 65,
+    "sql": 10
+   },
+   "sql": {
+    "sql": 43,
+    "doc": 11
+   }
+  }
+ }
+}

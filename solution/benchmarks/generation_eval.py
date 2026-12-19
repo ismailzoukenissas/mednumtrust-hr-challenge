@@ -101,12 +101,14 @@ def main():
         da = run(ans, q, hits, prof)
         gold = {g if isinstance(g, str) else g[0] for g in q.get("gold_sources") or []}
         got = [s["source_id"] for s in da.sources]
-        real.append({"id": cid, "kept": da.found, "sources": got,
-                     "gold_hit": (not gold) or bool(gold & set(got)), "notes": da.checks.get("notes")})
+        real.append({"id": cid, "kept": da.found, "sources": got, "labelled": bool(gold),
+                     "gold_hit": bool(gold & set(got)) if gold else None, "notes": da.checks.get("notes")})
+    labelled = [x for x in real if x["labelled"]]          # only questions with gold_sources count
     report["real_answers"] = {"n": len(real), "false_alarms": [x["id"] for x in real if not x["kept"]],
-                              "gold_source_cited": sum(x["gold_hit"] for x in real), "detail": real}
+                              "labelled": len(labelled), "gold_source_cited": sum(x["gold_hit"] for x in labelled),
+                              "detail": real}
     print(f"real answers: {len(real)}, false alarms {report['real_answers']['false_alarms']}, "
-          f"gold source cited {report['real_answers']['gold_source_cited']}/{len(real)}")
+          f"gold source cited {report['real_answers']['gold_source_cited']}/{len(labelled)} labelled")
 
     for fam, fn in (("A", mutate_a), ("B", mutate_b)):
         det = tot = 0
