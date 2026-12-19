@@ -15,13 +15,15 @@ from sentence_transformers import CrossEncoder
 
 from benchmarks.retrieval_eval import load_questions, pct, rank_metrics
 from rag import embedder
+from settings import db_url
 from rag.retriever import Retriever
 
 RERANKERS = ["cross-encoder/mmarco-mMiniLMv2-L12-H384-v1", "BAAI/bge-reranker-v2-m3"]
 OUT = Path(__file__).resolve().parent / "reranker_compare.json"
 
 
-def main(url="postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust"):
+def main(url=None):
+    url = url or db_url("api")
     sys.stdout.reconfigure(encoding="utf-8")
     qs = load_questions()
     ans = [q for q in qs if q["gold"]]

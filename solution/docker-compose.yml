@@ -1,5 +1,32 @@
-# MNT-RH Assistant — one-command start:  docker compose up -d   (from this folder)
-# Step 1: database only. The API service is added in a later step.
+# MNT-RH Assistant — one-command start (from this folder):
+#
+#   cp .env.example .env      # then put GROQ_API_KEY in .env
+#   docker compose up -d      # db → init (ingestion, embeddings, knowledge base) → api
+#
+# API: http://localhost:8000  (POST /chat, POST /feedback, GET /health, GET /metrics, GET /dashboard)
+# init is idempotent: on later starts it only checks that everything is in place.
+# Models (bge-m3, reranker) are downloaded on the first start into the hf_cache volume;
+# set HF_CACHE=/path/to/your/.cache/huggingface in .env to reuse a local copy instead.
+
+x-app: &app
+  build: .
+  image: mednumtrust-hr-assistant:latest
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DB_HOST: db
+    DB_PORT: "5432"
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    MNT_API_PASSWORD: ${MNT_API_PASSWORD:-change_me_api}
+    MNT_INGEST_PASSWORD: ${MNT_INGEST_PASSWORD:-change_me_ingest}
+    HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0}
+  volumes:
+    - ../data:/work/data:ro                           # challenge data (SharePoint export, HRIS, NL2SQL seed)
+    - ./data:/work/solution/data                      # caches: OCR/VLM outputs, embeddings, LLM answers
+    - ./logs:/work/solution/logs                      # chat / LLM / guardrail logs (monitoring)
+    - ${HF_CACHE:-hf_cache}:/root/.cache/huggingface  # embedding + reranker models
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -9,9 +36,9 @@ services:
       POSTGRES_DB: mednumtrust
       MNT_API_PASSWORD: ${MNT_API_PASSWORD:-change_me_api}
       MNT_INGEST_PASSWORD: ${MNT_INGEST_PASSWORD:-change_me_ingest}
-    ports: ["${DB_PORT:-5432}:5432"]
+    ports: ["${DB_PORT:-5434}:5432"]
     volumes:
-      - ./db/init:/docker-entrypoint-initdb.d:ro   # 00_… 01_… run in order on FIRST start only
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # 00_… 03_… run in order on FIRST start only
       - ../data/hris:/seed/hris:ro                 # provided schema.sql + CSV
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,5 +46,22 @@ services:
       interval: 5s
       retries: 20
 
+  init:
+    <<: *app
+    command: ["python", "-m", "bootstrap"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    ports: ["${API_PORT:-8000}:8000"]
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
+  hf_cache:

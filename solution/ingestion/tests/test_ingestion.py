@@ -1,6 +1,6 @@
 """Step-2 checks on the ingested document store (run after `python -m ingestion.run_ingestion`).
 
-  python solution/ingestion/tests/test_ingestion.py [--url postgresql://postgres:postgres@localhost:5434/mednumtrust]
+  python solution/ingestion/tests/test_ingestion.py [--url …]  (default: settings.db_url('admin'))
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import psycopg
 SOL = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SOL))
 from ingestion.sanitizer import detect  # noqa: E402
+from settings import db_url  # noqa: E402
 
 # Text that must never reach a chunk (injections, page furniture, cookie banner, menus, scripts).
 FORBIDDEN_IN_CHUNKS = [
@@ -122,6 +123,6 @@ def main(url: str) -> bool:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="postgresql://postgres:postgres@localhost:5434/mednumtrust")
+    ap.add_argument("--url", default=db_url("admin"))
     sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(0 if main(ap.parse_args().url) else 1)

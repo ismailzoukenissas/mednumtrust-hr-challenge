@@ -20,9 +20,10 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from app import monitoring
+from settings import db_url
 from app.assistant import Assistant
 
-DSN = os.getenv("API_DATABASE_URL", "postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust")
+DSN = db_url("api")
 STATE: dict = {}
 
 

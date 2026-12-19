@@ -39,6 +39,8 @@ import sqlglot
 from pgvector.psycopg import register_vector
 from sqlglot import exp
 
+from settings import db_url
+
 from app.secure_sql import _jsonable, run_as_user
 from rag import embedder
 
@@ -498,10 +500,10 @@ def similarity_stats(examples, vecs):
 # ============================================================================ main
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--admin-url", default="postgresql://postgres:postgres@localhost:5434/mednumtrust",
+    ap.add_argument("--admin-url", default=db_url("admin"),
                     help="read access to the raw tables (sample values, validation reference)")
-    ap.add_argument("--api-url", default="postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust")
-    ap.add_argument("--ingest-url", default="postgresql://mnt_ingest:change_me_ingest@localhost:5434/mednumtrust")
+    ap.add_argument("--api-url", default=db_url("api"))
+    ap.add_argument("--ingest-url", default=db_url("ingest"))
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     cache = _load_cache()

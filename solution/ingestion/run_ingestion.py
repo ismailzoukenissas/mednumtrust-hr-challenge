@@ -1,6 +1,6 @@
 """Ingest the SharePoint export into the document store (schema docs).
 
-  python -m ingestion.run_ingestion --url postgresql://mnt_ingest:change_me_ingest@localhost:5434/mednumtrust
+  python -m ingestion.run_ingestion            (connection: settings.db_url('ingest'))
   (run from the solution/ folder)
 
 Steps: manifest → extraction (PDF text layer, HTML, offline OCR/VLM) → sanitisation →
@@ -29,6 +29,7 @@ from .chunking import STRATEGIES
 from .html_extract import extract_html, html_locator
 from .pdf_extract import _read_pages, build_extraction, learn_boilerplate, section_locator
 from .sanitizer import sanitize
+from settings import db_url
 
 SOL = Path(__file__).resolve().parents[1]
 ROOT = SOL.parent
@@ -153,7 +154,7 @@ def sanitize_blocks(ex: Extraction, fallback_title: str | None = None) -> dict[i
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="postgresql://mnt_ingest:change_me_ingest@localhost:5434/mednumtrust")
+    ap.add_argument("--url", default=db_url("ingest"))
     ap.add_argument("--ocr", default=str(SOL / "data" / "ocr_outputs.json"))
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")

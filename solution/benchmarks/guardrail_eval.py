@@ -19,6 +19,7 @@ from pathlib import Path
 import psycopg
 
 from app import guardrails as G
+from settings import db_url
 from app import router as R
 from app.router import guess_lang
 from app.secure_sql import run_as_user
@@ -29,7 +30,7 @@ import os
 SET = os.getenv("GUARD_SET", "guardrail_set.jsonl")
 WITH_ROUTER = os.getenv("GUARD_ROUTER") == "1"   # + semantic layer (1 router LLM call per item)
 OUT = SOL / "benchmarks" / ("guardrail_report.json" if SET == "guardrail_set.jsonl" else "guardrail_report_holdout.json")
-API = "postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust"
+API = db_url("api")
 
 SYNTHETIC_LEAKS = [
     ("national_id", "Son numéro de sécurité sociale est 1 85 07 75 123 456 78."),

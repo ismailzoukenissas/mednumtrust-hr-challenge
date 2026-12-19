@@ -23,6 +23,7 @@ import psycopg
 from app import answer as A
 from app import guardrails as G
 from app import learning as L
+from app import privacy as P
 from app.memory import ACK, Memory, detect_preference
 from app import router as R
 from app.secure_sql import ROLES
@@ -57,7 +58,8 @@ class Assistant:
         self.titles = dict(self.doc_conn.execute("SELECT source_id, title FROM docs.documents").fetchall())
         self.learn_conn = psycopg.connect(dsn, autocommit=True)
         self.memory = Memory(dsn)                     # app.interactions / app.user_preferences (persistent)
-        self.sessions: dict[str, deque] = defaultdict(lambda: deque(maxlen=HISTORY_TURNS))   # fallback only
+        # fallback only, keyed by (employee_id, role, session_id): one user never sees another's turns
+        self.sessions: dict[tuple, deque] = defaultdict(lambda: deque(maxlen=HISTORY_TURNS))
         self.messages: dict[str, dict] = {}           # message_id → summary (used by /feedback, step 8)
         self.lock = threading.Lock()                  # psycopg connections are not shared across threads
 
@@ -97,17 +99,18 @@ class Assistant:
                      "llm_calls": 0, "lang": lang}
             G.log_incident("input", gd.category, role, gd.layer, gd.score)
         trace.update(gd.timings, guard_score=gd.score)
-        findings, out["answer"] = G.scan_output(out["answer"], out.get("sql_result"))   # output guardrail
+        # output guardrail on EVERY field returned by the API, not only the answer text
+        findings, out["answer"] = G.scan_output(out["answer"], {k: out.get(k) for k in ("sql_result", "sql", "sources", "retrieved")})
         if findings:
             G.log_incident("output", ",".join(findings), role, "output_scan")
             out.update(answer=G.refusal("output_leak", trace.get("lang", lang)), sql_result=None, sql=None,
-                       refused=True, sources=[])
+                       refused=True, sources=[], retrieved=[])
             trace["output_blocked"] = findings
         out["answer"] = out["answer"].replace("<", "&lt;").replace(">", "&gt;")   # never return active HTML
         out["message_id"] = mid = uuid.uuid4().hex
         trace["total_ms"] = round((time.perf_counter() - t0) * 1000)
         out["route"], out["timings"] = trace["route"], {k: v for k, v in trace.items() if k.endswith("_ms")}
-        self.sessions[session_id].append({"question": trace.get("question", message), "route": trace["route"],
+        self.sessions[(employee_id, role, session_id)].append({"question": trace.get("question", message), "route": trace["route"],
                                           "answer": out["answer"]})
         self.messages[mid] = {"session_id": session_id, "employee_id": employee_id, "role": role,
                               "question": message, "route": trace["route"], "sql": out.get("sql")}
@@ -124,13 +127,13 @@ class Assistant:
         prefs = prefs or {}
         trace = {"llm_calls": 0}
         try:
-            history = self.memory.history(session_id, HISTORY_TURNS)
+            history = self.memory.history(session_id, employee_id, role, HISTORY_TURNS)
         except psycopg.Error:
-            history = list(self.sessions[session_id])
+            history = list(self.sessions[(employee_id, role, session_id)])
         qvec = None
         t = time.perf_counter()
         try:
-            rt, n = R.route(message, history, role)
+            rt, n = R.route(message, P.history_for_llm(history), role)   # minimised before the external LLM
             trace["llm_calls"] += n
         except llm.LLMError:
             qvec = embedder.embed([message], kind="query")[0]
@@ -176,7 +179,7 @@ class Assistant:
         hits = self.retriever.search(rt.question, qvec=qvec, k=10)
         trace.update(search_ms=round((time.perf_counter() - t) * 1000), **{f"doc_{k}": round(v)
                                                                            for k, v in self.retriever.timings.items()})
-        profile = A.user_profile(self.sql_conn, employee_id, role) if rt.personal else None
+        profile = P.minimal_profile(A.user_profile(self.sql_conn, employee_id, role)) if rt.personal else None
         t = time.perf_counter()
         try:
             da = A.doc_answer(rt.question, hits, self.titles, rt.lang, profile, style=prefs.get("answer_style"))
@@ -198,12 +201,25 @@ class Assistant:
         employee_id, role = int(user["employee_id"]), str(user["role"])
         if role not in ROLES:
             raise ValueError("unknown role")
-        src = (self.memory.interaction(message_id) if message_id else None) or self.messages.get(message_id or "", {})
+        # ownership: a user can only give feedback on an answer they received themselves
+        src = {}
+        if message_id:
+            mem = self.messages.get(message_id)
+            src = self.memory.interaction(message_id, employee_id) or (
+                mem if mem and mem["employee_id"] == employee_id else None)
+            if src is None:
+                self.memory.conn.execute(
+                    """INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction, decision,
+                                                 decision_reason) VALUES (NULL, %s, %s, %s, %s, %s, 'rejected', %s)""",
+                    (session_id, employee_id, role, rating, correction, "message_id not owned by this user"))
+                G.log_incident("feedback", "foreign_message_id", role, "ownership")
+                return {"status": "rejected", "decision": "rejected", "reason": "unknown message_id for this user",
+                        "learned": None, "learn_ms": 0}
         t0 = time.perf_counter()
         with self.lock:
             res = L.learn(self.learn_conn, self.kb, correction=correction, rating=rating, employee_id=employee_id,
                           role=role, question=src.get("rewritten_question") or src.get("question"))
-        known = bool(self.memory.interaction(message_id)) if message_id else False
+        known = bool(self.memory.interaction(message_id, employee_id)) if message_id else False
         self.memory.conn.execute(
             """INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction, decision,
                                          decision_reason, learned_kind, learned_ref)

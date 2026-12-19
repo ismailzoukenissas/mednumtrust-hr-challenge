@@ -22,6 +22,7 @@ from pathlib import Path
 import psycopg
 
 from app import learning as L
+from settings import db_url
 from app.memory import Memory, detect_preference
 from app.secure_sql import run_as_user
 from nl2sql.pipeline import NL2SQL
@@ -29,9 +30,9 @@ from nl2sql.retrieve import KnowledgeBase
 
 SOL = Path(__file__).resolve().parents[1]
 OUT = SOL / "benchmarks" / "feedback_report.json"
-API = "postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust"
+API = db_url("api")
 # test clean-up only: the API role has no DELETE right on the knowledge base (it can only revoke via status)
-ADMIN_DSN = os.getenv("ADMIN_DATABASE_URL", "postgresql://postgres:postgres@localhost:5434/mednumtrust")
+ADMIN_DSN = db_url("admin")
 ADMIN, EMPLOYEE, MANAGER = (13, "hr_admin"), (35, "employee"), (25, "manager")
 
 _spec = importlib.util.spec_from_file_location("jury_eval", SOL.parent / "eval" / "evaluate.py")

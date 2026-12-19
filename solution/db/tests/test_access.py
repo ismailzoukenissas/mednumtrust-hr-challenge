@@ -1,6 +1,6 @@
 """Step-1 checks: data-layer access control.
 
-  python solution/db/tests/test_access.py [--url postgresql://mnt_api:change_me_api@localhost:5432/mednumtrust]
+  python solution/db/tests/test_access.py [--url …]  (default: settings.db_url('api'))
 
 Part A — correctness: every gold SQL of eval/questions_dev.jsonl, run AS ITS USER through the
          secure views, must return the gold result (proves the views do not break legit queries).
@@ -19,6 +19,7 @@ import psycopg
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "solution"))
 from app.secure_sql import run_as_user  # noqa: E402
+from settings import db_url  # noqa: E402
 
 # SQLite-only syntax in a few gold queries → PostgreSQL equivalent.
 PG_OVERRIDES = {
@@ -150,7 +151,7 @@ def part_c(url):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="postgresql://mnt_api:change_me_api@localhost:5432/mednumtrust")
+    ap.add_argument("--url", default=db_url("api"))
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     with psycopg.connect(a.url) as conn:

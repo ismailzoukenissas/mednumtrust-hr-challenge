@@ -54,10 +54,13 @@ class Memory:
         self.conn = psycopg.connect(dsn, autocommit=True)
 
     # ------------------------------------------------------------------ short term
-    def history(self, session_id: str, n: int = 4) -> list[dict]:
+    def history(self, session_id: str, employee_id: int, role: str, n: int = 4) -> list[dict]:
+        """Last turns of THIS user in this session. Filtering on the employee and the role (not only the
+        session id) means that reusing or guessing another person's session id returns nothing."""
         rows = self.conn.execute(
             """SELECT question, coalesce(rewritten_question, question), route, coalesce(answer, '')
-               FROM app.interactions WHERE session_id = %s ORDER BY turn DESC LIMIT %s""", (session_id, n)).fetchall()
+               FROM app.interactions WHERE session_id = %s AND employee_id = %s AND role = %s
+               ORDER BY turn DESC LIMIT %s""", (session_id, employee_id, role, n)).fetchall()
         return [{"question": r[1], "original": r[0], "route": r[2], "answer": r[3]} for r in reversed(rows)]
 
     def log(self, *, session_id: str, employee_id: int, role: str, question: str, out: dict, trace: dict) -> str:
@@ -82,13 +85,16 @@ class Memory:
              trace.get("total_ms"), json.dumps({k: v for k, v in trace.items() if k.endswith("_ms")}), out.get("error")))
         return mid
 
-    def interaction(self, message_id: str) -> dict | None:
+    def interaction(self, message_id: str, employee_id: int | None = None) -> dict | None:
+        """One logged turn; with employee_id, only if that employee asked it (feedback ownership)."""
         try:
             r = self.conn.execute("""SELECT question, rewritten_question, route, sql, answer, employee_id, role
                                      FROM app.interactions WHERE message_id = %s""", (message_id,)).fetchone()
         except psycopg.Error:
             return None
-        return dict(zip(["question", "rewritten_question", "route", "sql", "answer", "employee_id", "role"], r)) if r else None
+        if not r or (employee_id is not None and r[5] != employee_id):
+            return None
+        return dict(zip(["question", "rewritten_question", "route", "sql", "answer", "employee_id", "role"], r))
 
     # ------------------------------------------------------------------ long term
     def preferences(self, employee_id: int) -> dict:

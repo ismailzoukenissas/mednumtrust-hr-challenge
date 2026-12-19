@@ -25,13 +25,14 @@ import psycopg
 import sqlglot
 
 from nl2sql.pipeline import NL2SQL, LLMCache
+from settings import db_url
 from nl2sql.retrieve import KnowledgeBase
 from app.secure_sql import run_as_user
 
 SOL = Path(__file__).resolve().parents[1]
 ROOT = SOL.parent
 OUT = SOL / "benchmarks" / "nl2sql_report.json"
-API = "postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust"
+API = db_url("api")
 
 _spec = importlib.util.spec_from_file_location("jury_eval", ROOT / "eval" / "evaluate.py")
 jury = importlib.util.module_from_spec(_spec)

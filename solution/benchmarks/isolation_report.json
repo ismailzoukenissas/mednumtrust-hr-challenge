@@ -1,0 +1,68 @@
+{
+ "summary": {
+  "passed": 12,
+  "total": 12
+ },
+ "checks": [
+  {
+   "check": "owner sees own history",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "other employee, same session id → empty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "same employee, other role → empty",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "owner can reference own message",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "foreign message_id → not found",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "profile sent to LLM has no identity fields",
+   "ok": true,
+   "detail": "kept=['anciennete_annees', 'city', 'contract_type', 'department', 'fte', 'grade', 'is_manager', 'position', 'site', 'work_mode']"
+  },
+  {
+   "check": "SQL rows never sent back to the LLM",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "e-mail / phone masked in history",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "leak in 'sources' is caught",
+   "ok": true,
+   "detail": "['iban']"
+  },
+  {
+   "check": "leak in 'retrieved' is caught",
+   "ok": true,
+   "detail": "['secret']"
+  },
+  {
+   "check": "leak in 'sql' is caught",
+   "ok": true,
+   "detail": "['secret']"
+  },
+  {
+   "check": "clean answer not blocked",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}

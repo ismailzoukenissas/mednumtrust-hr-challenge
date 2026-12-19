@@ -25,6 +25,7 @@ import numpy as np
 import psycopg
 
 from rag import embedder
+from settings import db_url
 from rag.retriever import MODES, Retriever
 
 SOL = Path(__file__).resolve().parents[1]
@@ -101,7 +102,7 @@ def storage_stats(conn) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="postgresql://mnt_api:change_me_api@localhost:5434/mednumtrust")
+    ap.add_argument("--url", default=db_url("api"))
     ap.add_argument("--check-gold", action="store_true")
     ap.add_argument("--out", default=str(OUT), help="report path (one per model combination)")
     a = ap.parse_args()

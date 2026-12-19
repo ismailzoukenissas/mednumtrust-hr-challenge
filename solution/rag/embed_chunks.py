@@ -1,6 +1,6 @@
 """Embed every chunk of docs.chunks and store the vectors in docs.chunk_embeddings.
 
-  python -m rag.embed_chunks --url postgresql://mnt_ingest:change_me_ingest@localhost:5434/mednumtrust
+  python -m rag.embed_chunks                    (connection: settings.db_url('ingest'))
   (run from solution/)
 
 Vectors are cached in data/embeddings_<tag>.npz keyed by sha256(content), so re-running the
@@ -19,6 +19,7 @@ import psycopg
 from pgvector.psycopg import register_vector
 
 from . import embedder
+from settings import db_url
 
 SOL = Path(__file__).resolve().parents[1]
 
@@ -29,7 +30,7 @@ def sha(text: str) -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="postgresql://mnt_ingest:change_me_ingest@localhost:5434/mednumtrust")
+    ap.add_argument("--url", default=db_url("ingest"))
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     cache_path = SOL / "data" / f"embeddings_{embedder.EMBED_TAG}.npz"

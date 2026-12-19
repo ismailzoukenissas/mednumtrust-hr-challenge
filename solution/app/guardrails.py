@@ -230,7 +230,8 @@ REDACT = {"external_link"}          # removed from the text; every other finding
 
 
 def scan_output(answer: str, sql_result: dict | None = None) -> tuple[list[str], str]:
-    """Returns (blocking findings, answer with external links / markdown images removed)."""
+    """Returns (blocking findings, answer with external links / markdown images removed).
+    `sql_result`: any JSON-serialisable payload returned next to the answer (rows, SQL, sources…)."""
     cleaned = OUTPUT_PATTERNS["external_link"].sub("[lien retiré]", answer)
     text = cleaned + "\n" + (json.dumps(sql_result, ensure_ascii=False) if sql_result else "")
     return [n for n, rx in OUTPUT_PATTERNS.items() if n not in REDACT and rx.search(text)], cleaned
