@@ -248,6 +248,33 @@ Le reranker n'apporte rien sur ce problème et coûte 60 à 210 ms ; il n'est pa
 
 **Répartition des niveaux** (dev, configuration complète) : L1 8/14, L2 4/14, L3 2/14. Les deux L3 sont les questions à la première personne (« Qui est mon manager ? », « Qui dans mon équipe… ») : aucun exemple de la base ne leur ressemble. Elles passent quand même grâce à la vue `whoami`, que le pipeline ajoute systématiquement pour un rôle autre que `hr_admin`.
 
+### Compléments Datrics (`benchmarks/nl2sql_retrieval_eval.py`, sans LLM)
+
+Un jeu tenu à l'écart a été écrit avant toute mesure (`benchmarks/nl2sql_holdout.jsonl`). Il contient 20 questions nouvelles, dont les tables ont été annotées à la main, et 18 nouvelles formulations des exemples de la base.
+
+**Niveau L0, correspondance exacte.** Si la question est littéralement un exemple validé (question, paraphrase ou forme normalisée, aux accents, majuscules et ponctuation près), son SQL devient la première tentative, sans appel au LLM. Ce SQL passe quand même par le validateur, le contrôle de périmètre et les droits de l'utilisateur dans la base ; s'il échoue, le LLM le corrige.
+- Un exemple réservé aux RH (`min_role`) n'est jamais réutilisé tel quel pour un autre rôle.
+- Les 18 questions de la base sont reconnues (107 formes littérales).
+- Aucune variante de paramètre n'est reconnue à tort (« … refusées en 2024 » au lieu de 2025, « MNT-0101 » au lieu de MNT-0100).
+- Le gain porte sur les questions répétées : latence et coût nuls. Aucune question du dev n'est concernée.
+
+**Recherches séparées par champ.** Chaque fiche de table a quatre vecteurs : nom, description, entités et tables liées. Avant, on prenait le maximum sur les quatre, ce qui favorisait les tables à longue description. Désormais, chaque champ est cherché séparément, on garde la meilleure table de chacun et on réunit les résultats.
+
+| Configuration | Dev, avec exemples (R / P) | Dev, fiches seules (R / P) | Tenu à l'écart, avec exemples (R / P) | Tenu à l'écart, fiches seules (R / P) |
+|---|---|---|---|---|
+| Maximum sur les champs (avant) | 1,00 / 0,58 | 0,84 / 0,60 | 0,86 / 0,54 | 0,80 / 0,60 |
+| Séparé nom / description / entités | 1,00 / 0,49 | 0,92 / 0,49 | 0,91 / 0,51 | 0,91 / 0,55 |
+| **Séparé + tables liées (retenu)** | **1,00 / 0,48** | **0,96 / 0,48** | **0,91 / 0,51** | **0,91 / 0,55** |
+| Séparé, 2 tables par champ | 1,00 / 0,45 | 0,92 / 0,40 | 0,89 / 0,42 | 0,91 / 0,46 |
+
+Le rappel augmente partout et la précision baisse d'environ 0,1, ce qui va dans le sens voulu (voir plus haut). Le choix entre les deux variantes « séparé » s'est fait sur le dev ; elles sont à égalité sur le jeu tenu à l'écart.
+
+**Effet sur la génération (mesure partielle, quota Groq épuisé).** Le banc NL2SQL a été relancé en mode « fiches seules » : seules 7 des 14 questions ont obtenu une réponse du LLM. Sur ces 7, l'exactitude d'exécution passe de 6 / 7 à **7 / 7**. SQL-003 (« effectif par département ») était « sans réponse » faute de la table `departments` ; il est maintenant correct. Les questions SQL-004 et SQL-007, également en échec avant, n'ont pas pu être mesurées. La mesure complète (modes `full`, `docs_only`, `loo`) reste à refaire quand le quota sera disponible.
+
+**Reranking des exemples par le cross-encoder : écarté.** Sur les 18 nouvelles formulations, le bon exemple arrive en tête 18 fois sur 18 avec le cosinus bge-m3, mais 15 fois seulement après reranking. Le cross-encoder confond par exemple « effectif actuel » avec « effectif au 1ᵉʳ janvier ». L'option existe (`ex_rerank`) mais reste désactivée.
+
+**Affinage des tables par le LLM** (option `NL2SQL_TABLE_REFINE=1`). Il ne sert que dans les cas ambigus : aucun exemple (niveau L3) et au moins 3 tables candidates. Le LLM peut retirer une table, jamais en ajouter ; le chemin de jointure est ensuite recalculé. Il est désactivé par défaut, car il coûte un appel de plus et la précision n'est pas le facteur limitant.
+
 ## 7. NL2SQL — génération
 
 **Prompt** (`nl2sql/pipeline.py`, en français). Il contient :
@@ -707,6 +734,7 @@ uvicorn app.main:app --port 8000                           # API du chatbot
 python -m benchmarks.feedback_eval                         # apprentissage par feedback + anti-empoisonnement + mémoire
 python -m benchmarks.isolation_eval                        # isolation des sessions, propriété du feedback, minimisation (sans LLM)
 python -m benchmarks.generation_eval                       # contrôles de génération : seuil de preuve, citations, chiffres (sans LLM)
+python -m benchmarks.nl2sql_retrieval_eval                  # NL2SQL : correspondance exacte, recherche par champ, choix d'exemple (sans LLM)
 python -m benchmarks.dev_replay                            # ré-évaluation hors ligne du dev (puis evaluate.py --responses)
 python -m benchmarks.guardrail_eval                        # garde-fous (GUARD_SET=guardrail_holdout.jsonl GUARD_ROUTER=1 pour le jeu tenu à l'écart)
 python ../eval/evaluate.py --questions ../eval/questions_dev.jsonl --config ../eval/eval_config.json --endpoint http://localhost:8000 --team step6 --out results

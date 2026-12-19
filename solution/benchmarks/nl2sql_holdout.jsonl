@@ -1,0 +1,38 @@
+{"id": "T01", "question": "Combien de candidatures a-t-on reçues pour les offres ouvertes ?", "tables": ["applications", "job_postings"]}
+{"id": "T02", "question": "Quel est le plafond de remboursement des repas d'affaires ?", "tables": ["expense_caps"]}
+{"id": "T03", "question": "Combien coûte la formule Famille de la mutuelle pour le salarié ?", "tables": ["mutuelle_rates"]}
+{"id": "T04", "question": "Combien de jours de télétravail sont autorisés pour la famille Data ?", "tables": ["telework_rules"]}
+{"id": "T05", "question": "Quel est le salaire minimum du grade G6 ?", "tables": ["salary_grid"]}
+{"id": "T06", "question": "Combien de jours de congé pour un mariage selon les droits enregistrés ?", "tables": ["leave_entitlements"]}
+{"id": "T07", "question": "Nombre de salariés par ville", "tables": ["employees", "sites"]}
+{"id": "T08", "question": "Quelles sont les formations auxquelles Lucas Fournier est inscrit ?", "tables": ["employees", "training_enrollments", "trainings"]}
+{"id": "T09", "question": "Combien de jours de congés payés ont été pris en 2026 par département ?", "tables": ["leave_requests", "employees", "departments"]}
+{"id": "T10", "question": "Quels types de congés ne sont pas rémunérés ?", "tables": ["leave_types"]}
+{"id": "T11", "question": "Quel est le taux de turnover en 2025 ?", "tables": ["employees"]}
+{"id": "T12", "question": "Liste des managers et de leur intitulé de poste", "tables": ["employees", "job_positions"]}
+{"id": "T13", "question": "Quelle est la note moyenne des évaluations par site ?", "tables": ["performance_reviews", "employees", "sites"]}
+{"id": "T14", "question": "Combien d'offres d'emploi sont encore ouvertes par département ?", "tables": ["job_postings", "departments"]}
+{"id": "T15", "question": "Quel est le solde de congés payés de chaque salarié du service Finance ?", "tables": ["leave_balances", "employees", "departments"]}
+{"id": "T16", "question": "Salaire moyen des femmes et des hommes", "tables": ["salaries", "employees"]}
+{"id": "T17", "question": "Combien d'heures de formation ont été suivies en 2026 ?", "tables": ["training_enrollments", "trainings"]}
+{"id": "T18", "question": "How many employees work remotely full time?", "tables": ["employees"]}
+{"id": "T19", "question": "Which candidates reached the interview stage last month?", "tables": ["applications"]}
+{"id": "T20", "question": "Average time to hire per department", "tables": ["job_postings", "departments"]}
+{"id": "E37", "question": "Quel est l'effectif actuel de MedNumTrust ?", "example": 37}
+{"id": "E38", "question": "Combien de personnes en poste dans chaque département ?", "example": 38}
+{"id": "E39", "question": "Nombre d'équivalents temps plein sur le site lyonnais", "example": 39}
+{"id": "E40", "question": "Salaire de base moyen selon le grade aujourd'hui", "example": 40}
+{"id": "E41", "question": "Qui travaille sous la responsabilité d'Emma Ouali ?", "example": 41}
+{"id": "E42", "question": "Nombre de congés rejetés sur l'année 2025", "example": 42}
+{"id": "E43", "question": "Jours d'absence pour maladie en 2026, ventilés par site", "example": 43}
+{"id": "E44", "question": "Combien de RTT reste-t-il à MNT-0043 cette année ?", "example": 44}
+{"id": "E45", "question": "Liste des formations rendues obligatoires", "example": 45}
+{"id": "E46", "question": "Combien de participants pour chaque formation en 2026 ?", "example": 46}
+{"id": "E47", "question": "Moyenne des notes d'évaluation 2024 de chaque département", "example": 47}
+{"id": "E48", "question": "Nombre de recrutements finalisés en 2025", "example": 48}
+{"id": "E49", "question": "Répartition des candidats par étape pour l'offre numéro 3", "example": 49}
+{"id": "E50", "question": "Liste des chefs de département", "example": 50}
+{"id": "E51", "question": "Pourquoi les salariés sont-ils partis en 2024 ? Nombre par raison", "example": 51}
+{"id": "E52", "question": "Combien de salariés au 01/01/2025 ?", "example": 52}
+{"id": "E53", "question": "Combien de CDI, CDD et autres contrats parmi les salariés en poste ?", "example": 53}
+{"id": "E54", "question": "Évolution du salaire du salarié MNT-0100", "example": 54}

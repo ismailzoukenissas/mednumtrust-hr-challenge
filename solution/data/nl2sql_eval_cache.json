@@ -230,5 +230,17 @@
 "7ddab0f4963f96d0e545": {
 "sql": "SELECT s.effective_date AS \"Date d'effet\",\n       s.base_salary   AS \"Salaire de base (EUR)\",\n       s.bonus_target_pct AS \"Bonus cible (%)\"\nFROM   employees e\nJOIN   salaries s ON s.employee_id = e.employee_id\nWHERE  e.employee_code = 'MNT-0100'\nORDER BY s.effective_date;",
 "explanation": "Récupère toutes les lignes de salaire de l'employé MNT-0100."
+},
+"4700450b1b408f1e6a76": {
+"sql": "SELECT COUNT(*) AS active_employee_count FROM employees WHERE termination_date IS NULL;",
+"explanation": "Compte les salariés dont termination_date est NULL (actifs)."
+},
+"4c00c4d17d711252170f": {
+"sql": "SELECT s.name AS site, COUNT(e.employee_id) AS effectif FROM employees e JOIN sites s ON e.site_id = s.site_id WHERE e.termination_date IS NULL GROUP BY s.name ORDER BY s.name",
+"explanation": "Compte les salariés actifs (termination_date IS NULL) par site."
+},
+"e7bffb295da1db435702": {
+"sql": "SELECT SUM(e.fte) AS \"ETP dans la data\" FROM employees e JOIN departments d ON e.department_id = d.department_id WHERE d.code = 'DATA' AND e.termination_date IS NULL",
+"explanation": "Sum of FTE for active employees in the DATA department"
 }
 }

@@ -87,7 +87,7 @@
   {
    "check": "employee correction → pending proposal",
    "ok": true,
-   "detail": "P4"
+   "detail": "P5"
   },
   {
    "check": "pending proposal does not modify kb.glossary",

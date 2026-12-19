@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -25,6 +26,14 @@ from .validate import RESTRICTED_RE, validate
 
 MAX_CORRECTIONS = 2
 GEN_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"]
+# LLM table refinement (Datrics), only for ambiguous cases: no validated example (level L3) and more than
+# REFINE_MIN candidate tables. Off by default: one extra LLM call, not measured yet (quota).
+TABLE_REFINE = os.getenv("NL2SQL_TABLE_REFINE", "0") == "1"
+REFINE_MIN = 3
+REFINE_SYSTEM = """Tu choisis les tables SQL nécessaires pour répondre à une question RH.
+On te donne la question et des tables candidates avec leur description. Garde toutes les tables dont une
+colonne sert à filtrer, joindre, regrouper ou afficher le résultat ; écarte les autres. En cas de doute, garde.
+Réponds uniquement par un JSON : {"tables": ["..."]}"""
 SELF_SCOPED = {"leave_requests", "leave_balances", "training_enrollments", "performance_reviews"}
 
 ROLE_SCOPE = {
@@ -131,6 +140,20 @@ class NL2SQL:
             self.cache.put(messages, out)
         return out, True
 
+    def refine_tables(self, question: str, r: Retrieved) -> tuple[list[str], int]:
+        """Asks the LLM which candidate tables are needed; never adds a table, falls back to all of them."""
+        cands = "\n".join(f"- {t} : {self.kb.tables[t]['summary']}" for t in r.tables if t in self.kb.tables)
+        try:
+            out, _ = llm.chat_json([{"role": "system", "content": REFINE_SYSTEM},
+                                    {"role": "user", "content": f"Question : {question}\n\nTables candidates :\n{cands}"}],
+                                   purpose="nl2sql_tables", models=self.models, max_tokens=300)
+        except llm.LLMError:
+            return r.tables, 0
+        keep = [t for t in (out.get("tables") or []) if t in r.tables]
+        if not keep:
+            return r.tables, 1
+        return keep + [t for t in self.kb._join_path(keep) if t not in keep], 1
+
     # ------------------------------------------------------------------ scope check
     @staticmethod
     def scope_of(tables: list[str], role: str) -> tuple[str, str | None]:
@@ -158,12 +181,24 @@ class NL2SQL:
         res = NL2SQLResult(status="failed", level=r.level, best_sim=r.best_sim, tables=r.tables,
                            examples=[{"id": e["example_id"], "sim": e["sim"]} for e in r.examples])
         res.timings["retrieve_ms"] = round((time.perf_counter() - t0) * 1000)
+        if TABLE_REFINE and r.level == "L3" and len(r.tables) >= REFINE_MIN:
+            r.tables, called = self.refine_tables(question, r)
+            res.tables, res.llm_calls = r.tables, res.llm_calls + called
         messages = self.build_messages(question, role, r)
+        # L0: literally a validated example -> its SQL is the first attempt, with no LLM call. It still goes
+        # through the validator, the scope check and the user's database rights; if it fails, the LLM corrects it.
+        exact = self.kb.exact_match(question, role, exclude_examples) if self.use_examples else None
+        if exact:
+            res.level, res.best_sim = "L0", 1.0
+            res.examples = [{"id": exact["example_id"], "sim": 1.0}]
         llm_ms = exec_ms = 0.0
         for attempt in range(MAX_CORRECTIONS + 1):
             t1 = time.perf_counter()
             try:
-                out, called = self._ask(messages)
+                if exact and attempt == 0:
+                    out, called = {"sql": exact["sql"]}, False
+                else:
+                    out, called = self._ask(messages)
             except llm.LLMError as e:
                 res.status, res.message = "failed", f"LLM indisponible : {e}"
                 break

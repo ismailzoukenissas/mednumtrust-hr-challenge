@@ -4,6 +4,8 @@ The KB is small (18 table docs, 18 examples x 7 vectors), so it is loaded once i
 with numpy; no LLM call is made here.
 
 Levels (thresholds calibrated in kb.thresholds, see benchmarks/kb_report.json):
+  L0  the question is literally a stored example (question / paraphrase / normalised form, after case,
+      accent and punctuation folding) and the user's role allows it -> the example SQL is used as is
   L1  best example similarity >= reuse_p99_inter   -> known question: its SQL is the main template
   L2  >= fewshot_p95_inter                          -> similar examples used as few-shot templates
   L3  below                                         -> documentation-driven generation (no example)
@@ -25,9 +27,20 @@ from pgvector.psycopg import register_vector
 from rag import embedder
 
 # Tuned on table recall / precision (benchmarks/nl2sql_report.json): 4 tables keep recall at 1.0 and halve
-# the prompt; the cross-encoder reranker brought no precision gain for +60-200 ms, so it is off.
+# the prompt; the cross-encoder reranker (on tables, and on examples) brought no gain, so it is off.
 DEFAULT_PARAMS = {"ex_margin": 0.05, "top_doc": 2, "doc_margin": 0.05, "max_tables": 4,
-                  "rerank": False, "rerank_margin": 4.0}
+                  "rerank": False, "rerank_margin": 4.0,
+                  # documentation search: "max" = one ranking over every table vector (name, description,
+                  # entities, connected tables); "separate" = one ranking per field, top `kind_top` of each
+                  # (Datrics: name / main description / entities searched separately, then united)
+                  # benchmarks/nl2sql_retrieval_report.json: "separate" raises table recall without examples
+                  # from 0.84 to 0.96 (dev) and 0.80 to 0.91 (held-out set), precision 0.60 -> ~0.50
+                  "doc_search": "separate", "kinds": ("name", "description", "entities", "connected_tables"),
+                  "kind_top": 1,
+                  # cross-encoder reordering of the candidate examples (level still decided by the cosine):
+                  # off, it lowers the top-1 example on new wordings from 18/18 to 15/18
+                  "ex_rerank": False}
+ROLE_RANK = {"employee": 0, "manager": 1, "hr_admin": 2}
 # The definition every query on a table must respect (other rules come from keywords / glossary / examples).
 # R1 (active employee) is NOT attached to `employees`: it must only be applied when the question is
 # about active staff / headcount (keyword "effectif", "salarié actif"...), see SQL-006 in nl2sql_report.json.
@@ -96,8 +109,9 @@ class KnowledgeBase:
         self.ex_ids = np.array([r[0] for r in rows])
         self.ex_vecs = np.vstack([np.asarray(r[1].to_list() if hasattr(r[1], "to_list") else r[1], dtype=np.float32)
                                   for r in rows]) if rows else np.zeros((0, 1))
-        rows = conn.execute("SELECT table_name, embedding FROM kb.table_doc_embeddings WHERE model = %s", (tag,)).fetchall()
+        rows = conn.execute("SELECT table_name, embedding, kind FROM kb.table_doc_embeddings WHERE model = %s", (tag,)).fetchall()
         self.td_names = [r[0] for r in rows]
+        self.td_kinds = [r[2] for r in rows]
         self.td_vecs = np.vstack([np.asarray(r[1].to_list() if hasattr(r[1], "to_list") else r[1], dtype=np.float32)
                                   for r in rows])
         self.rules = [dict(zip(["rule_id", "title", "body", "sql_hint", "tables", "keywords"], r)) for r in conn.execute(
@@ -106,6 +120,28 @@ class KnowledgeBase:
             "SELECT term, definition, sql_hint FROM kb.glossary WHERE status = 'active'")]
         self.entity_map = conn.execute("SELECT entity, kind, table_name, weight FROM kb.entity_table_map").fetchall()
         self.graph = {t: set(d["connected_tables"] or []) & set(self.tables) for t, d in self.tables.items()}
+        # literal forms of every example, for the exact-match level L0
+        self.exact: dict[str, int] = {}
+        for eid, content in conn.execute(
+                """SELECT DISTINCT example_id, content FROM kb.example_embeddings
+                   WHERE kind IN ('question', 'paraphrase', 'normalized') AND model = %s""", (tag,)):
+            if eid in self.examples:
+                self.exact.setdefault(self.literal(content), eid)
+        for eid, ex in self.examples.items():
+            self.exact.setdefault(self.literal(ex["question"]), eid)
+
+    @staticmethod
+    def literal(text: str) -> str:
+        return " ".join(re.findall(r"[a-z0-9]+", norm_text(text)))
+
+    def exact_match(self, question: str, role: str, exclude: set[int] | None = None) -> dict | None:
+        eid = self.exact.get(self.literal(question))
+        if eid is None or (exclude and eid in exclude):
+            return None
+        ex = self.examples[eid]
+        if ROLE_RANK.get(role, 0) < ROLE_RANK.get(ex.get("min_role") or "employee", 0):
+            return None
+        return ex
 
     # ------------------------------------------------------------------ helpers
     def _join_path(self, selected: list[str]) -> list[str]:
@@ -151,6 +187,10 @@ class KnowledgeBase:
                 best[int(eid)] = max(best.get(int(eid), -1.0), float(s))
         ranked = sorted(best.items(), key=lambda x: -x[1])
         top = ranked[0][1] if ranked else 0.0
+        if self.params["ex_rerank"] and len(ranked) > 1:     # reorder the 5 nearest by the cross-encoder
+            head = ranked[:5]
+            ce = embedder.rerank_scores(question, [self.examples[e]["question"] for e, _ in head])
+            ranked = [r for _, r in sorted(zip(ce, head), key=lambda x: -x[0])] + ranked[5:]
         if top >= th.get("reuse_p99_inter", 0.72):
             level, chosen = "L1", [r for r in ranked[:3] if r[1] >= th.get("fewshot_p95_inter", 0.59)]
         elif top >= th.get("fewshot_p95_inter", 0.59):
@@ -167,13 +207,20 @@ class KnowledgeBase:
                 for t in (ex["data_sources"] or {}).get("tables", []):
                     scores[t] = max(scores.get(t, 0), ex["sim"])
         td = self.td_vecs @ qvec
-        doc_best = {}
-        for n, s in zip(self.td_names, td):
-            doc_best[n] = max(doc_best.get(n, -1.0), float(s))
-        doc_ranked = sorted(doc_best.items(), key=lambda x: -x[1])
-        for n, s in doc_ranked[:p["top_doc"]]:
-            if s >= doc_ranked[0][1] - p["doc_margin"]:
-                scores[n] = max(scores.get(n, 0), s)
+        if p["doc_search"] == "separate":
+            for kind in p["kinds"]:
+                per = sorted(((float(s), n) for n, k, s in zip(self.td_names, self.td_kinds, td) if k == kind), reverse=True)
+                for s, n in per[:p["kind_top"]]:
+                    if s >= per[0][0] - p["doc_margin"]:
+                        scores[n] = max(scores.get(n, 0), s)
+        else:
+            doc_best = {}
+            for n, s in zip(self.td_names, td):
+                doc_best[n] = max(doc_best.get(n, -1.0), float(s))
+            doc_ranked = sorted(doc_best.items(), key=lambda x: -x[1])
+            for n, s in doc_ranked[:p["top_doc"]]:
+                if s >= doc_ranked[0][1] - p["doc_margin"]:
+                    scores[n] = max(scores.get(n, 0), s)
         glossary = [g for g in self.glossary if term_in(g["term"], nq)]
         lex = {}
         for ent, kind, t, w in self.entity_map:
