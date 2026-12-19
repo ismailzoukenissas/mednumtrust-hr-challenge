@@ -1,0 +1,102 @@
+{
+  "scan": {
+    "page1": {
+      "tesseract": {
+        "cer": 0.1466,
+        "wer": 0.1639,
+        "cer_normalised": 0.1466,
+        "wer_normalised": 0.1639,
+        "table": {
+          "cells_correct": 0,
+          "cells_total": 16,
+          "accuracy": 0.0
+        },
+        "seconds_per_page": 3.61
+      },
+      "vlm": {
+        "cer": 0.0278,
+        "wer": 0.1093,
+        "cer_normalised": 0.0019,
+        "wer_normalised": 0.0055,
+        "table": {
+          "cells_correct": 15,
+          "cells_total": 16,
+          "accuracy": 0.9375
+        },
+        "seconds_per_page": 15.88
+      },
+      "fusion": {
+        "cer": 0.0278,
+        "wer": 0.1093,
+        "cer_normalised": 0.0019,
+        "wer_normalised": 0.0055,
+        "table": {
+          "cells_correct": 15,
+          "cells_total": 16,
+          "accuracy": 0.9375
+        },
+        "seconds_per_page": 19.49
+      }
+    },
+    "selection_rule": "max table cell accuracy, then min normalised CER",
+    "vlm_model": null,
+    "gpu": null,
+    "selected": "vlm",
+    "ground_truth_verified": true
+  },
+  "org": {
+    "facts": {
+      "tesseract": {
+        "facts_total": 21,
+        "entity_recall": 0.8571,
+        "relation_recall": 0.0952,
+        "missing_relations": [
+          "Direction Générale + Mathieu Bonnet",
+          "Mathieu Bonnet + CODIR",
+          "Ressources Humaines + Yasmine Dubois",
+          "Finance + Aïcha Bertrand",
+          "Juridique + Claire Fournier",
+          "Ingénierie + Mariem Laurent",
+          "Data & IA + Vincent Tran",
+          "Sécurité & Conformité + Manon Laurent",
+          "Produit + Mélanie Lefebvre",
+          "Commercial + Sarah Girard",
+          "Support Client + Mélanie Bouazizi",
+          "CSE + 8 élus titulaires",
+          "CSE + Réunion mensuelle",
+          "Comité Éthique & IA + DPO",
+          "Comité Éthique & IA + Réunion trimestrielle",
+          "CSSCT + conditions de travail",
+          "Référent harcèlement + CSE + référent RH",
+          "Comité HDS + RSSI",
+          "Comité HDS + Audit annuel"
+        ],
+        "seconds": null
+      },
+      "vlm": {
+        "facts_total": 21,
+        "entity_recall": 0.9048,
+        "relation_recall": 0.9048,
+        "missing_relations": [
+          "Comité Éthique & IA + IA générative",
+          "comite-ethique-ia@mednumtrust.com"
+        ],
+        "seconds": null
+      },
+      "fusion": {
+        "facts_total": 21,
+        "entity_recall": 1.0,
+        "relation_recall": 1.0,
+        "missing_relations": [],
+        "seconds": 0
+      }
+    },
+    "fusion_added_lines": [
+      "Le Comité Éthique & IA valide tout nouvel usage d'IA générative sur des données RH ou de santé.",
+      "Toute question sur le chatbot RH peut lui être adressée : comite-ethique-ia@mednumtrust.com"
+    ],
+    "selection_rule": "max relation recall, then entity recall",
+    "selected": "fusion",
+    "ground_truth_verified": true
+  }
+}

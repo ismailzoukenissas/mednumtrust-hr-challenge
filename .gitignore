@@ -23,3 +23,6 @@ pgdata/
 chroma/
 qdrant_storage/
 !data/hris/mednumtrust_hr.db
+
+# Local logs of the solution (LLM call counters, interactions)
+solution/logs/

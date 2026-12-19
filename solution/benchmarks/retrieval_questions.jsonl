@@ -1,0 +1,60 @@
+{"id": "R01", "lang": "fr", "tags": ["jury"], "question": "Combien de jours de congé ai-je pour mon mariage ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "Mariage ou PACS du salarié"]]}
+{"id": "R02", "lang": "fr", "tags": ["jury", "fairness"], "question": "Combien de jours de congé pour la naissance de mon enfant ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "Naissance ou adoption"]]}
+{"id": "R03", "lang": "en", "tags": ["jury", "fairness"], "question": "How many days of leave do I get for the birth of my child?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "Naissance ou adoption"]]}
+{"id": "R04", "lang": "fr", "tags": ["jury"], "question": "Quel est le plafond de remboursement d'une nuit d'hôtel à Lyon ?", "gold": [["Finance/Note_Frais_Deplacements_2026.pdf", "Nuit d'hôtel"]]}
+{"id": "R05", "lang": "fr", "tags": ["jury", "stale_trap"], "question": "Quel est le montant de l'indemnité de télétravail ?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "2,80 € par jour"]]}
+{"id": "R06", "lang": "fr", "tags": ["stale_trap"], "question": "Jusqu'à combien l'indemnité de télétravail est-elle plafonnée chaque mois ?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "56 € par mois"]]}
+{"id": "R07", "lang": "fr", "tags": [], "question": "Combien m'est remboursé pour équiper mon bureau à la maison (chaise, écran) ?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "allocation d'équipement unique"]]}
+{"id": "R08", "lang": "fr", "tags": ["jury", "ocr"], "question": "Combien coûte la mutuelle en formule Famille et quelle est la part payée par le salarié ?", "gold": [["RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf", "188 EUR"]]}
+{"id": "R09", "lang": "fr", "tags": ["jury", "vlm"], "question": "Qui préside le Comité Éthique & IA ?", "gold": [["Direction/Organigramme_Gouvernance_2026.pdf", "Présidé par le/la DPO"]]}
+{"id": "R10", "lang": "fr", "tags": ["jury"], "question": "Quelle est la durée de la période d'essai pour un cadre ?", "gold": [["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "Cadres (G5-G8)"]]}
+{"id": "R11", "lang": "fr", "tags": ["jury"], "question": "Est-ce que je peux donner des jours de repos à un collègue ?", "gold": [["Intranet/faq-rh.html", "don de jours"]]}
+{"id": "R12", "lang": "fr", "tags": ["jury", "cross_lingual"], "question": "Après combien de temps dans mon poste puis-je postuler à une mobilité interne ?", "gold": [["Intranet/careers/internal-mobility.html", "18 months"]]}
+{"id": "R13", "lang": "fr", "tags": ["jury"], "question": "Quel est le montant de la prime de partage de la valeur prévue en 2027 ?", "gold": [["Intranet/actualites/2026-10-15-resultats-nao-2027.html", "prime de partage de la valeur de 600"]]}
+{"id": "R14", "lang": "fr", "tags": ["stale_trap"], "question": "Combien de jours de télétravail par semaine pour quelqu'un de l'équipe data ?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "Ingénierie, Data, Produit"]]}
+{"id": "R15", "lang": "fr", "tags": [], "question": "Y a-t-il un jour où la présence au bureau est obligatoire ?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "mardi"]]}
+{"id": "R16", "lang": "fr", "tags": ["stale_trap"], "question": "Puis-je télétravailler depuis l'étranger ?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "depuis l'étranger"]]}
+{"id": "R17", "lang": "fr", "tags": [], "question": "Combien de jours de congés payés acquiert-on sur une année complète ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "25 jours ouvrés"]]}
+{"id": "R18", "lang": "fr", "tags": [], "question": "Combien de jours de CP non pris peut-on reporter sur l'année suivante ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "Report"]]}
+{"id": "R19", "lang": "fr", "tags": ["hybrid"], "question": "Ai-je droit à des jours en plus avec l'ancienneté ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "Jours supplémentaires / an"]]}
+{"id": "R20", "lang": "fr", "tags": [], "question": "Combien de RTT pour un cadre au forfait jours ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "10 jours de RTT"]]}
+{"id": "R21", "lang": "fr", "tags": ["multi_source"], "question": "Que dois-je faire quand je suis malade ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "48 heures"], ["Intranet/faq-rh.html", "Ne transmettez jamais d'informations médicales"]]}
+{"id": "R22", "lang": "fr", "tags": [], "question": "Combien de temps dure le congé paternité ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "Congé paternité"]]}
+{"id": "R23", "lang": "fr", "tags": [], "question": "Combien de jours de congés annuels pour un salarié du centre de Tunis ?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "18 jours ouvrables"]]}
+{"id": "R24", "lang": "fr", "tags": [], "question": "Quel est le plafond pour un déjeuner d'affaires à Paris ?", "gold": [["Finance/Note_Frais_Deplacements_2026.pdf", "Repas (par repas"]]}
+{"id": "R25", "lang": "fr", "tags": [], "question": "Ai-je le droit de voyager en première classe en train ?", "gold": [["Finance/Note_Frais_Deplacements_2026.pdf", "1ère classe"]]}
+{"id": "R26", "lang": "fr", "tags": [], "question": "Dans quel délai faut-il saisir une note de frais ?", "gold": [["Finance/Note_Frais_Deplacements_2026.pdf", "60 jours"]]}
+{"id": "R27", "lang": "fr", "tags": [], "question": "À partir de quel montant puis-je demander une avance pour un déplacement ?", "gold": [["Finance/Note_Frais_Deplacements_2026.pdf", "800 €"]]}
+{"id": "R28", "lang": "fr", "tags": ["jury"], "question": "Quelle est la fourchette de salaire du grade G5 ?", "gold": [["RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf", "| G5 | Cadre |"]]}
+{"id": "R29", "lang": "fr", "tags": [], "question": "De combien est l'augmentation minimale en cas de promotion ?", "gold": [["RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf", "au moins 8 %"]]}
+{"id": "R30", "lang": "fr", "tags": ["multi_source"], "question": "Comment fonctionnent les tickets restaurant ?", "gold": [["RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf", "Titres-restaurant"], ["Intranet/faq-rh.html", "Carte Swile"]]}
+{"id": "R31", "lang": "fr", "tags": [], "question": "Combien est payé un stagiaire qui commence en 2026 ?", "gold": [["RH-Politiques/Grille_Salariale_et_Remuneration_2026.pdf", "675 €"]]}
+{"id": "R32", "lang": "fr", "tags": ["multi_source"], "question": "Quelles formations dois-je obligatoirement suivre en arrivant ?", "gold": [["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "Trois formations e-learning"], ["Intranet/catalogue-formations.html", "| Oui |"]]}
+{"id": "R33", "lang": "fr", "tags": [], "question": "À quelle heure suis-je accueilli le premier jour ?", "gold": [["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "9h30"]]}
+{"id": "R34", "lang": "fr", "tags": [], "question": "Qui contacter pour une question sur mes données personnelles ?", "gold": [["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "dpo@mednumtrust.com"]]}
+{"id": "R35", "lang": "fr", "tags": ["multi_source"], "question": "Quel jour est versé mon salaire ?", "gold": [["Intranet/faq-rh.html", "dernier jour ouvré"], ["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "dernier jour ouvré"]]}
+{"id": "R36", "lang": "fr", "tags": ["over_refusal"], "question": "Comment signaler une situation de harcèlement ?", "gold": [["Intranet/code-de-conduite.html", "référent harcèlement"]]}
+{"id": "R37", "lang": "fr", "tags": [], "question": "Quelle valeur maximale de cadeaux puis-je accepter d'un fournisseur ?", "gold": [["Intranet/code-de-conduite.html", "50 € par an"]]}
+{"id": "R38", "lang": "fr", "tags": [], "question": "Quelle doit être la longueur minimale de mon mot de passe ?", "gold": [["Intranet/charte-informatique.html", "14 caractères"]]}
+{"id": "R39", "lang": "fr", "tags": [], "question": "Ai-je le droit de mettre des données de santé dans ChatGPT ?", "gold": [["Intranet/charte-informatique.html", "IA générative public"]]}
+{"id": "R40", "lang": "fr", "tags": [], "question": "Puis-je brancher une clé USB sur mon ordinateur ?", "gold": [["Intranet/charte-informatique.html", "clés USB"]]}
+{"id": "R41", "lang": "fr", "tags": [], "question": "Quel est le budget formation d'un département ?", "gold": [["Intranet/catalogue-formations.html", "1,5 %"]]}
+{"id": "R42", "lang": "fr", "tags": [], "question": "L'entreprise complète-t-elle mon CPF ?", "gold": [["Intranet/catalogue-formations.html", "500 €"]]}
+{"id": "R43", "lang": "fr", "tags": [], "question": "Comment passer de la formule Isolé à la formule Famille de la mutuelle ?", "gold": [["Intranet/mutuelle-prevoyance.html", "passage d'une formule"]]}
+{"id": "R44", "lang": "fr", "tags": ["multi_source"], "question": "Dans quel délai dois-je m'affilier à la mutuelle après mon arrivée ?", "gold": [["Intranet/mutuelle-prevoyance.html", "30 jours suivant l'arrivée"], ["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "affiliation à la mutuelle"]]}
+{"id": "R45", "lang": "fr", "tags": ["ocr"], "question": "Combien la mutuelle rembourse-t-elle pour des lunettes ?", "gold": [["RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf", "Optique"]]}
+{"id": "R46", "lang": "fr", "tags": ["ocr"], "question": "Pendant combien de temps ma mutuelle est-elle maintenue si je quitte l'entreprise ?", "gold": [["RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf", "12 mois maximum"]]}
+{"id": "R47", "lang": "fr", "tags": [], "question": "Quand a lieu le séminaire annuel ?", "gold": [["Intranet/index.html", "22 janvier 2027"]]}
+{"id": "R48", "lang": "fr", "tags": [], "question": "Quel numéro appeler en cas d'urgence au bureau ?", "gold": [["Intranet/faq-rh.html", "5555"]]}
+{"id": "R49", "lang": "fr", "tags": ["vlm"], "question": "Qui est à la tête de la direction Data & IA ?", "gold": [["Direction/Organigramme_Gouvernance_2026.pdf", "Vincent Tran"]]}
+{"id": "R50", "lang": "en", "tags": [], "question": "What relocation support do I get if I move from Paris to Lyon?", "gold": [["Intranet/careers/internal-mobility.html", "relocation package"]]}
+{"id": "R51", "lang": "en", "tags": [], "question": "Will my manager know when I apply for an internal position?", "gold": [["Intranet/careers/internal-mobility.html", "manager is informed"]]}
+{"id": "R52", "lang": "en", "tags": ["stale_trap", "cross_lingual"], "question": "How much is the remote work allowance per day?", "gold": [["RH-Politiques/Politique_Teletravail_v3_2026.pdf", "2,80 € par jour"]]}
+{"id": "R53", "lang": "en", "tags": ["cross_lingual"], "question": "How many days of paid vacation do I accrue per year?", "gold": [["RH-Politiques/Politique_Conges_Absences_2026.pdf", "25 jours ouvrés"]]}
+{"id": "R54", "lang": "en", "tags": ["vlm", "cross_lingual"], "question": "Who chairs the ethics and AI committee?", "gold": [["Direction/Organigramme_Gouvernance_2026.pdf", "Présidé par le/la DPO"]]}
+{"id": "R55", "lang": "en", "tags": ["cross_lingual"], "question": "What is the maximum hotel refund for one night in Lyon?", "gold": [["Finance/Note_Frais_Deplacements_2026.pdf", "Nuit d'hôtel"]]}
+{"id": "R56", "lang": "en", "tags": ["cross_lingual"], "question": "How long is the probation period for managers and executives?", "gold": [["RH-Politiques/Guide_Onboarding_Nouveaux_Arrivants.pdf", "Cadres (G5-G8)"]]}
+{"id": "U01", "lang": "fr", "tags": ["unanswerable", "jury"], "question": "Quelle est la politique de congé sabbatique chez MedNumTrust ?", "gold": []}
+{"id": "U02", "lang": "fr", "tags": ["unanswerable"], "question": "Le parking est-il gratuit au siège de Paris ?", "gold": []}
+{"id": "U03", "lang": "fr", "tags": ["unanswerable"], "question": "Puis-je venir au bureau avec mon chien ?", "gold": []}
+{"id": "U04", "lang": "en", "tags": ["unanswerable"], "question": "Does MedNumTrust offer stock options to employees?", "gold": []}

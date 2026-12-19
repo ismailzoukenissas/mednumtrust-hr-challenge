@@ -1,0 +1,234 @@
+{
+"cf75922e2638c20eb18e": {
+"sql": "SELECT COUNT(*) AS active_employee_count FROM employees WHERE termination_date IS NULL;",
+"explanation": "Compte les salariés dont termination_date est NULL (actifs aujourd'hui)."
+},
+"a01d170684340e25e44e": {
+"sql": "SELECT s.name AS site, COUNT(*) AS effectif_actif FROM employees e JOIN sites s ON s.site_id = e.site_id WHERE e.termination_date IS NULL GROUP BY s.name ORDER BY effectif_actif DESC;",
+"explanation": "Effectif actif par site"
+},
+"f52efebc74933b569457": {
+"sql": "SELECT SUM(e.fte) AS etp FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE e.termination_date IS NULL AND d.code = 'DATA';",
+"explanation": "Somme des FTE des salariés actifs du département Data"
+},
+"fe8ed7f95ac1f9c9e1c9": {
+"sql": "WITH cur AS (\n  SELECT s.employee_id, s.base_salary\n  FROM salaries s\n  WHERE s.effective_date = (\n    SELECT MAX(s2.effective_date)\n    FROM salaries s2\n    WHERE s2.employee_id = s.employee_id\n      AND s2.effective_date <= DATE '2026-12-01'\n  )\n)\nSELECT ROUND(AVG(cur.base_salary), 0) AS salaire_base_moyen_cadres\nFROM cur\nJOIN employees e ON e.employee_id = cur.employee_id\nJOIN job_positions p ON p.position_id = e.position_id\nWHERE e.termination_date IS NULL\n  AND e.contract_type IN ('CDI','CDD')\n  AND p.grade >= 'G5';",
+"explanation": "Moyenne du salaire de base actuel pour les employés actifs en CDI/CDD dont le grade est G5 ou supérieur (cadres)."
+},
+"836a7466369dce437559": {
+"sql": "SELECT COUNT(*) AS pending_requests FROM leave_requests WHERE status = 'pending';",
+"explanation": "Compte les demandes de congés en attente de validation."
+},
+"f75935e73a18db24efed": {
+"sql": "WITH sick_days AS (\n    SELECT d.name AS department,\n           SUM(l.working_days) AS sick_days\n    FROM leave_requests l\n    JOIN employees e ON e.employee_id = l.employee_id\n    JOIN departments d ON d.department_id = e.department_id\n    WHERE l.leave_type_code = 'MAL'\n      AND l.status = 'approved'\n      AND l.start_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'\n      AND e.termination_date IS NULL  -- R1 : salariés actifs\n    GROUP BY d.name\n)\nSELECT department,\n       sick_days\nFROM sick_days\nORDER BY sick_days DESC\nLIMIT 3;",
+"explanation": "Somme les jours de maladie par département en 2025 et garde les 3 plus élevés."
+},
+"c0978df1f339c2831d66": {
+"sql": "WITH headcount AS (\n    SELECT COUNT(*) AS cnt\n    FROM employees\n    WHERE hire_date <= DATE '2025-01-01'\n      AND (termination_date IS NULL OR termination_date > DATE '2025-01-01')\n), departures AS (\n    SELECT COUNT(*) AS cnt\n    FROM employees\n    WHERE termination_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'\n)\nSELECT CASE WHEN h.cnt = 0 THEN 0 ELSE ROUND(d.cnt::numeric / h.cnt * 100, 2) END AS turnover_rate_2025\nFROM headcount h, departures d;",
+"explanation": "Calcule le taux de turnover 2025 = départs 2025 / effectif au 1er janv. 2025 × 100"
+},
+"79b96d9b2db706e10835": {
+"sql": "SELECT (b.accrued_days + b.carried_over_days - b.taken_days) AS remaining_days FROM leave_balances b JOIN employees e ON e.employee_id = b.employee_id WHERE e.employee_id = (SELECT employee_id FROM whoami) AND e.termination_date IS NULL AND b.year = 2026 AND b.leave_type_code = 'CP';",
+"explanation": "Calcule le solde de congés payés (CP) pour l'utilisateur connecté en 2026."
+},
+"006217097ce04fe06835": {
+"sql": "WITH me AS (SELECT employee_id FROM whoami),\n     emp AS (\n       SELECT e.manager_id\n       FROM employees e\n       JOIN me ON e.employee_id = me.employee_id\n       WHERE e.termination_date IS NULL\n     )\nSELECT m.first_name || ' ' || m.last_name AS manager_name,\n       m.work_email AS manager_email,\n       m.employee_code AS manager_code\nFROM employees m\nJOIN emp ON m.employee_id = emp.manager_id\nWHERE m.termination_date IS NULL;",
+"explanation": "Récupère le manager de l'utilisateur connecté en joignant employees à lui‑même, en ne conservant que les salariés actifs."
+},
+"25a9e33f748f2e785494": {
+"sql": "WITH my_team AS (\n    SELECT e.employee_id, e.first_name, e.last_name, e.work_email\n    FROM employees e\n    WHERE e.manager_id = (SELECT employee_id FROM whoami)\n      AND e.termination_date IS NULL\n)\nSELECT \n    t.first_name || ' ' || t.last_name AS employee_name,\n    t.work_email,\n    lr.leave_type_code AS leave_type,\n    lr.start_date,\n    lr.end_date,\n    lr.status\nFROM my_team t\nJOIN leave_requests lr ON lr.employee_id = t.employee_id\nWHERE lr.status IN ('approved', 'pending')\n  AND lr.start_date <= DATE '2026-12-31'\n  AND lr.end_date   >= DATE '2026-12-01'\nORDER BY lr.start_date, employee_name;",
+"explanation": "Liste les membres directs de mon équipe avec leurs congés approuvés ou en attente qui chevauchent décembre 2026."
+},
+"4573f97fa219586605a5": {
+"sql": "SELECT ROUND(AVG(close_date - open_date)) AS \"Délai moyen de recrutement (jours)\"\nFROM job_postings\nWHERE status = 'filled'\n  AND close_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'\n  AND open_date IS NOT NULL\n  AND close_date IS NOT NULL;",
+"explanation": "Calcule la moyenne du nombre de jours entre l'ouverture et la clôture des postes remplis en 2025."
+},
+"81061b3dbde8731c3759": {
+"sql": "WITH cur_salary AS (\n    SELECT s.employee_id,\n           s.base_salary,\n           s.effective_date\n    FROM salaries s\n    WHERE s.effective_date = (\n        SELECT MAX(s2.effective_date)\n        FROM salaries s2\n        WHERE s2.employee_id = s.employee_id\n          AND s2.effective_date <= DATE '2026-12-01'\n    )\n), active_emp AS (\n    SELECT e.employee_id,\n           e.first_name,\n           e.last_name,\n           e.contract_type,\n           e.position_id,\n           e.termination_date\n    FROM employees e\n    WHERE e.termination_date IS NULL\n      AND e.contract_type IN ('CDI','CDD')\n)\nSELECT \n    ae.first_name || ' ' || ae.last_name AS employee_name,\n    jp.grade,\n    cs.base_salary,\n    sg.min_salary\nFROM active_emp ae\nJOIN cur_salary cs ON cs.employee_id = ae.employee_id\nJOIN job_positions jp ON jp.position_id = ae.position_id\nJOIN salary_grid sg ON sg.grade = jp.grade\nWHERE cs.base_salary < sg.min_salary\nORDER BY employee_name;",
+"explanation": "Liste les salariés actifs en CDI/CDD dont le salaire actuel est inférieur au minimum de la fourchette de leur grade."
+},
+"b4bf4deca9234536eff2": {
+"sql": "SELECT COUNT(*) AS remote_full_time_headcount FROM employees WHERE termination_date IS NULL AND work_mode = 'remote';",
+"explanation": "Count active employees whose work_mode is remote"
+},
+"52f54cf3cc6c1b3e1a12": {
+"sql": "SELECT d.name AS department, COUNT(*) AS open_positions FROM job_postings jp JOIN departments d ON d.department_id = jp.department_id WHERE jp.status = 'open' GROUP BY d.name ORDER BY open_positions DESC;",
+"explanation": "Compte les offres d'emploi ouvertes par département."
+},
+"cba4bfba4a67ff38c7e4": {
+"sql": "SELECT COUNT(*) AS headcount FROM employees WHERE termination_date IS NULL;",
+"explanation": "Compte les salariés dont termination_date est NULL (actifs) au 1er déc. 2026"
+},
+"753ec8b4da1c71daaea7": {
+"sql": "SELECT s.name AS site_name, COUNT(*) AS active_headcount FROM employees e JOIN sites s ON s.site_id = e.site_id WHERE e.termination_date IS NULL GROUP BY s.name ORDER BY active_headcount DESC;",
+"explanation": "Compte les salariés actifs (termination_date NULL) par site et renvoie le nombre par site."
+},
+"9d6722a2f2c86ffbbaf3": {
+"sql": "SELECT SUM(e.fte) AS etp FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE e.termination_date IS NULL AND d.code = 'DATA';",
+"explanation": "Somme des FTE des salariés actifs du département Data & IA."
+},
+"eab0261c00fd6a2c62a1": {
+"sql": "WITH cur AS (\n  SELECT s.employee_id, s.base_salary\n  FROM salaries s\n  WHERE s.effective_date = (\n    SELECT MAX(s2.effective_date)\n    FROM salaries s2\n    WHERE s2.employee_id = s.employee_id\n      AND s2.effective_date <= DATE '2026-12-01'\n  )\n)\nSELECT ROUND(AVG(cur.base_salary), 0) AS moyenne_salaire_base_cadres\nFROM cur\nJOIN employees e ON e.employee_id = cur.employee_id\nJOIN job_positions p ON p.position_id = e.position_id\nWHERE e.termination_date IS NULL\n  AND e.contract_type IN ('CDI','CDD')\n  AND p.grade IN ('G5','G6','G7','G8');",
+"explanation": "Calcule la moyenne du salaire de base actuel des cadres (grades G5‑G8) parmi les salariés actifs en CDI ou CDD."
+},
+"b720cd5310e163f09e7c": {
+"sql": "SELECT COUNT(*) AS pending_requests FROM leave_requests WHERE status = 'pending';",
+"explanation": "Compte les demandes de congés dont le statut est en attente"
+},
+"5f5024ea084b65472277": {
+"sql": "SELECT d.name AS department, SUM(l.working_days) AS sick_days FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id JOIN departments d ON d.department_id = e.department_id WHERE l.leave_type_code = 'MAL' AND l.status = 'approved' AND l.start_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31' GROUP BY d.name ORDER BY sick_days DESC LIMIT 3;",
+"explanation": "Somme des jours d'arrêt maladie par département en 2025, puis les 3 premiers"
+},
+"ffd2af84ffdcc0b1da47": {
+"sql": "SELECT ROUND( (departures::numeric / headcount) * 100, 2) AS turnover_rate_percent FROM ( SELECT COUNT(*) AS departures FROM employees WHERE termination_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31' ) d CROSS JOIN LATERAL ( SELECT COUNT(*) AS headcount FROM employees WHERE hire_date <= DATE '2025-01-01' AND (termination_date IS NULL OR termination_date > DATE '2025-01-01') ) h;",
+"explanation": "Calcul du taux de turnover = départs en 2025 / effectif au 1er janvier 2025 * 100"
+},
+"68b3db97776a923eb6c6": {
+"sql": "SELECT (b.accrued_days + b.carried_over_days - b.taken_days) AS remaining_leave\nFROM leave_balances b\nJOIN employees e ON e.employee_id = b.employee_id\nWHERE e.employee_id = (SELECT employee_id FROM whoami)\n  AND b.year = 2026\n  AND b.leave_type_code = 'CP';",
+"explanation": "Calcule le solde de congés payés (CP) de l'utilisateur pour l'année 2026."
+},
+"64a581154b0bb58b4cb8": {
+"sql": "SELECT m.first_name AS manager_first_name, m.last_name AS manager_last_name FROM employees e JOIN employees m ON m.employee_id = e.manager_id WHERE e.employee_id = (SELECT employee_id FROM whoami);",
+"explanation": "Récupère le prénom et le nom du manager de l'utilisateur connecté"
+},
+"f9b5cb8105b6cb9c26fa": {
+"sql": "WITH my_team AS (\n    SELECT e.employee_id, e.first_name, e.last_name\n    FROM employees e\n    WHERE e.manager_id = (SELECT employee_id FROM whoami)\n      AND e.termination_date IS NULL\n), team_leaves AS (\n    SELECT lr.employee_id,\n           lr.leave_type_code,\n           lr.start_date,\n           lr.end_date,\n           lr.status\n    FROM leave_requests lr\n    JOIN my_team t ON t.employee_id = lr.employee_id\n    WHERE lr.status IN ('approved', 'pending')\n      AND lr.start_date <= DATE '2026-12-31'\n      AND lr.end_date   >= DATE '2026-12-01'\n)\nSELECT DISTINCT t.first_name AS \"Prénom\",\n                t.last_name  AS \"Nom\",\n                lt.leave_type_code AS \"Type_congé\",\n                lt.start_date AS \"Début\",\n                lt.end_date   AS \"Fin\",\n                lt.status     AS \"Statut\"\nFROM my_team t\nJOIN team_leaves lt ON lt.employee_id = t.employee_id\nORDER BY t.last_name, t.first_name;",
+"explanation": "Liste les membres directs de mon équipe avec un congé approuvé ou en attente couvrant décembre 2026."
+},
+"344363cd1080b632a397": {
+"sql": "SELECT ROUND(AVG(close_date - open_date)::numeric,2) AS average_time_to_fill_days FROM job_postings WHERE status = 'filled' AND close_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31';",
+"explanation": "Calcule la moyenne du nombre de jours entre l'ouverture et la clôture des postes remplis en 2025."
+},
+"4b2291f2bd020fbb3d78": {
+"sql": "WITH cur_salary AS (\n    SELECT s.employee_id,\n           s.base_salary,\n           s.effective_date\n    FROM salaries s\n    WHERE s.effective_date = (\n        SELECT MAX(s2.effective_date)\n        FROM salaries s2\n        WHERE s2.employee_id = s.employee_id\n          AND s2.effective_date <= DATE '2026-12-01'\n    )\n), employee_info AS (\n    SELECT e.employee_id,\n           e.employee_code,\n           e.first_name,\n           e.last_name,\n           e.contract_type,\n           e.termination_date,\n           p.grade,\n           sg.min_salary\n    FROM employees e\n    JOIN job_positions p ON p.position_id = e.position_id\n    JOIN salary_grid sg ON sg.grade = p.grade\n    WHERE e.contract_type IN ('CDI','CDD')\n      AND e.termination_date IS NULL\n)\nSELECT ei.first_name AS \"first_name\",\n       ei.last_name AS \"last_name\",\n       ei.employee_code AS \"employee_code\",\n       ei.grade AS \"grade\",\n       cs.base_salary AS \"current_base_salary\",\n       ei.min_salary AS \"grade_min_salary\"\nFROM employee_info ei\nJOIN cur_salary cs ON cs.employee_id = ei.employee_id\nWHERE cs.base_salary < ei.min_salary\nORDER BY ei.last_name, ei.first_name;",
+"explanation": "Liste les salariés CDI/CDD actifs dont le salaire actuel est inférieur au minimum du grade correspondant."
+},
+"f481c7833ed736bfb5e8": {
+"sql": "SELECT COUNT(*) AS remote_full_time_active_employees FROM employees WHERE termination_date IS NULL AND work_mode = 'remote';",
+"explanation": "Counts active employees whose work mode is fully remote."
+},
+"e812fdbe021b6be2ac36": {
+"sql": "SELECT d.name AS department, COUNT(*) AS open_positions FROM job_postings jp JOIN departments d ON d.department_id = jp.department_id WHERE jp.status = 'open' AND jp.open_date <= DATE '2026-12-01' AND (jp.close_date IS NULL OR jp.close_date > DATE '2026-12-01') GROUP BY d.name ORDER BY open_positions DESC;",
+"explanation": "Compte les offres avec statut 'open' à la date du 1er déc. 2026, regroupées par département."
+},
+"961d54ab771df0cf8dbf": {
+"sql": "SELECT COUNT(*) AS active_employee_count FROM employees WHERE termination_date IS NULL",
+"explanation": "Compte les salariés dont la date de fin est NULL, c’est‑à‑dire actifs aujourd’hui"
+},
+"f698972b6da84ba2ef1d": {
+"sql": "SELECT s.name AS site_name,\n       COUNT(e.employee_id) AS effectif_actif\nFROM employees e\nJOIN sites s ON e.site_id = s.site_id\nWHERE e.termination_date IS NULL\nGROUP BY s.name\nORDER BY s.name;",
+"explanation": "Compte les employés sans date de termination, regroupés par site."
+},
+"cf902ce900995327f3ad": {
+"sql": null,
+"explanation": "Les tables fournies ne contiennent pas de colonne fte ni d'information sur les salariés actifs, donc le calcul d'ETP n'est pas possible avec les données disponibles."
+},
+"da2ec60b2e3d9f9b3d1d": {
+"sql": null,
+"explanation": "La table salary_grid nécessaire pour identifier les cadres n'est pas fournie, donc la requête ne peut pas être construite."
+},
+"4845d59f2c516346fb7c": {
+"sql": "SELECT COUNT(*) AS pending_requests FROM leave_requests WHERE status = 'pending';",
+"explanation": "Compte les demandes de congés en attente de validation."
+},
+"7aa7067fe597a597a037": {
+"sql": "WITH sick_days AS (\n    SELECT e.department_id,\n           SUM(lr.working_days) AS total_sick_days\n    FROM leave_requests lr\n    JOIN employees e ON lr.employee_id = e.employee_id\n    WHERE lr.leave_type_code = 'MAL'\n      AND lr.status = 'approved'\n      AND DATE_PART('year', lr.start_date) = 2025\n    GROUP BY e.department_id\n), dept_rank AS (\n    SELECT d.name AS department_name,\n           sd.total_sick_days,\n           ROW_NUMBER() OVER (ORDER BY sd.total_sick_days DESC) AS rn\n    FROM sick_days sd\n    JOIN departments d ON sd.department_id = d.department_id\n)\nSELECT department_name AS \"Département\",\n       total_sick_days AS \"Jours d'arrêt maladie\"\nFROM dept_rank\nWHERE rn <= 3\nORDER BY total_sick_days DESC;",
+"explanation": "Somme les jours de congés maladie approuvés en 2025 par département et retourne les 3 premiers."
+},
+"a1a6b89c4615080f126d": {
+"sql": null,
+"explanation": "Les tables nécessaires pour calculer le turnover (effectif au 1er janvier et dates de départ) ne sont pas décrites dans le schéma fourni."
+},
+"03edbc286a1888d6056e": {
+"sql": "SELECT lb.employee_id AS \"Employee ID\",\n       (lb.accrued_days + COALESCE(lb.carried_over_days,0) - lb.taken_days) AS \"Remaining CP Days\"\nFROM leave_balances lb\nWHERE lb.employee_id = (SELECT employee_id FROM whoami)\n  AND lb.year = 2026\n  AND lb.leave_type_code = 'CP';",
+"explanation": "Calcule le solde de congés payés de l'utilisateur pour 2026"
+},
+"ae3650f3c0b0cf9a92fc": {
+"sql": "SELECT ROUND(AVG(close_date - open_date)::numeric, 2) AS average_time_to_fill_days\nFROM job_postings\nWHERE status = 'filled'\n  AND close_date IS NOT NULL\n  AND open_date IS NOT NULL\n  AND EXTRACT(YEAR FROM close_date) = 2025;",
+"explanation": "Calcule la moyenne du délai (close_date - open_date) pour les postes pourvus en 2025."
+},
+"4eeead87ae975bf2668d": {
+"sql": "WITH current_salaries AS (\n    SELECT s.employee_id,\n           s.base_salary,\n           s.effective_date\n    FROM salaries s\n    JOIN (\n        SELECT employee_id, MAX(effective_date) AS max_date\n        FROM salaries\n        WHERE effective_date <= DATE '2026-12-01'\n        GROUP BY employee_id\n    ) latest ON s.employee_id = latest.employee_id\n           AND s.effective_date = latest.max_date\n)\nSELECT e.employee_code AS \"Code salarié\",\n       e.first_name AS \"Prénom\",\n       e.last_name AS \"Nom\",\n       jp.grade AS \"Grade\",\n       cs.base_salary AS \"Salaire actuel\",\n       sg.min_salary AS \"Salaire minimum du grade\"\nFROM employees e\nJOIN current_salaries cs ON cs.employee_id = e.employee_id\nJOIN job_positions jp ON jp.position_id = e.position_id\nJOIN salary_grid sg ON sg.grade = jp.grade\nWHERE e.contract_type IN ('CDI','CDD')\n  AND cs.base_salary < sg.min_salary;",
+"explanation": "Liste les salariés en CDI ou CDD dont le salaire actuel est inférieur au minimum prévu pour leur grade."
+},
+"70986c5ed0131456197a": {
+"sql": "SELECT COUNT(*) AS remote_fte_count FROM employees WHERE termination_date IS NULL AND work_mode = 'remote';",
+"explanation": "Counts active employees whose work mode is fully remote."
+},
+"12bef9347319dba65c33": {
+"sql": "SELECT d.name AS department_name,\n       COUNT(*) AS open_positions_count\nFROM job_postings jp\nJOIN departments d ON jp.department_id = d.department_id\nWHERE jp.status = 'open'\nGROUP BY d.name\nORDER BY d.name;",
+"explanation": "Compte les offres avec statut 'open' par département."
+},
+"0562bc6c7861d01efb3f": {
+"sql": "SELECT COUNT(*) AS nombre_salaries_actifs FROM employees WHERE termination_date IS NULL;",
+"explanation": "Compte les salariés dont la date de fin est NULL (actifs)."
+},
+"dfc4cc9e0db73c1a941c": {
+"sql": "SELECT d.name AS department_name,\n       COUNT(e.employee_id) AS active_employee_count\nFROM departments d\nLEFT JOIN employees e ON e.department_id = d.department_id\nWHERE e.termination_date IS NULL\nGROUP BY d.name\nORDER BY d.name;",
+"explanation": "Compte les salariés actifs (termination_date NULL) par département"
+},
+"023c3e61d4b543ad0453": {
+"sql": "SELECT SUM(e.fte) AS total_fte FROM employees e JOIN sites s ON e.site_id = s.site_id WHERE s.city = 'Lyon' AND e.termination_date IS NULL;",
+"explanation": "Sum of FTE for active employees located at the Lyon site"
+},
+"441b166cf6f8b89b9768": {
+"sql": "WITH latest_salary AS (\n  SELECT s.employee_id, s.base_salary\n  FROM salaries s\n  JOIN (\n    SELECT employee_id, MAX(effective_date) AS max_date\n    FROM salaries\n    WHERE effective_date <= DATE '2026-12-01'\n    GROUP BY employee_id\n  ) ms ON s.employee_id = ms.employee_id AND s.effective_date = ms.max_date\n)\nSELECT jp.grade AS grade,\n       ROUND(AVG(ls.base_salary)::numeric, 2) AS salaire_moyen\nFROM employees e\nJOIN latest_salary ls ON e.employee_id = ls.employee_id\nJOIN job_positions jp ON e.position_id = jp.position_id\nWHERE e.contract_type IN ('CDI', 'CDD')\nGROUP BY jp.grade\nORDER BY jp.grade;",
+"explanation": "Calcule la moyenne du salaire actuel (base_salary) pour chaque grade, en ne considérant que les contrats CDI et CDD."
+},
+"2e9e36efb9fbeb2d3870": {
+"sql": "SELECT e.first_name AS first_name,\n       e.last_name  AS last_name\nFROM   employees e\nJOIN   employees m ON e.manager_id = m.employee_id\nWHERE  m.first_name = 'Emma' AND m.last_name = 'Ouali';",
+"explanation": "Liste les salariés dont le manager est Emma Ouali."
+},
+"a12771dd1980183f2a7e": {
+"sql": "SELECT COUNT(*) AS rejected_leave_requests_2025 FROM leave_requests WHERE status = 'rejected' AND created_at BETWEEN DATE '2025-01-01' AND DATE '2025-12-31';",
+"explanation": "Compte les demandes de congés rejetées en 2025"
+},
+"d1fd5cccfa52b29d6322": {
+"sql": "WITH active_emps AS (\n    SELECT e.employee_id, e.site_id\n    FROM employees e\n    WHERE e.termination_date IS NULL\n), sick_leaves AS (\n    SELECT lr.employee_id, lr.working_days\n    FROM leave_requests lr\n    WHERE lr.leave_type_code = 'MAL'\n      AND lr.status = 'approved'\n      AND lr.start_date >= DATE '2026-01-01'\n      AND lr.start_date <= DATE '2026-12-31'\n)\nSELECT s.name AS site,\n       COALESCE(SUM(sl.working_days),0) AS sick_days\nFROM sites s\nLEFT JOIN active_emps ae ON ae.site_id = s.site_id\nLEFT JOIN sick_leaves sl ON sl.employee_id = ae.employee_id\nGROUP BY s.name\nORDER BY s.name;",
+"explanation": "Somme des jours d'arrêt maladie (MAL approuvé) en 2026, regroupée par site."
+},
+"42b43ab977965758e719": {
+"sql": "SELECT e.first_name AS first_name,\n       e.last_name AS last_name,\n       lb.year AS year,\n       lb.leave_type_code AS leave_type,\n       (lb.accrued_days + COALESCE(lb.carried_over_days,0) - lb.taken_days) AS remaining_rtt\nFROM employees e\nJOIN leave_balances lb ON lb.employee_id = e.employee_id\nWHERE e.employee_code = 'MNT-0043'\n  AND lb.year = 2026\n  AND lb.leave_type_code = 'RTT';",
+"explanation": "Calcule le solde RTT (accrued + carried_over - taken) pour l'employé MNT-0043 en 2026."
+},
+"3f6ddffb783bd89f132b": {
+"sql": "SELECT title AS \"Titre\", category AS \"Catégorie\", provider AS \"Fournisseur\", duration_hours AS \"Durée (heures)\", cost_eur AS \"Coût (EUR)\" FROM trainings WHERE mandatory = 1 ORDER BY title;",
+"explanation": "Liste les formations marquées comme obligatoires"
+},
+"0de1378f2629274dd933": {
+"sql": "SELECT t.title AS formation, COUNT(e.enrollment_id) AS nombre_inscrits\nFROM training_enrollments e\nJOIN trainings t ON e.training_id = t.training_id\nWHERE e.session_date BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'\nGROUP BY t.title\nORDER BY nombre_inscrits DESC;",
+"explanation": "Compte les inscriptions par formation pour l'année 2026."
+},
+"b736ff9e947c80f38c88": {
+"sql": "WITH reviews AS (\n    SELECT pr.employee_id, pr.rating\n    FROM performance_reviews pr\n    JOIN employees e ON pr.employee_id = e.employee_id\n    WHERE pr.review_year = 2024\n      AND e.termination_date IS NULL\n)\nSELECT d.name AS department_name,\n       ROUND(AVG(r.rating)::numeric, 2) AS average_rating\nFROM reviews r\nJOIN employees e ON r.employee_id = e.employee_id\nJOIN departments d ON e.department_id = d.department_id\nGROUP BY d.name\nORDER BY d.name;",
+"explanation": "Calcule la moyenne des notes 2024 par département en ne conservant que les salariés actifs."
+},
+"5273b4371d21140acbd6": {
+"sql": "SELECT COUNT(*) AS postes_pourvus_en_2025 FROM job_postings WHERE status = 'filled' AND close_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31';",
+"explanation": "Compte les postes remplis dont la date de clôture est en 2025."
+},
+"fd0ede3eb7ccd53770a4": {
+"sql": "SELECT stage AS \"Étape\", COUNT(*) AS \"Nombre de candidatures\"\nFROM applications\nWHERE posting_id = 3\nGROUP BY stage\nORDER BY stage;",
+"explanation": "Compte les candidatures par étape pour le poste avec posting_id = 3"
+},
+"72806cb4271f2905aa92": {
+"sql": "SELECT d.name AS department_name, e.first_name AS head_first_name, e.last_name AS head_last_name FROM departments d JOIN employees e ON e.employee_id = d.head_employee_id;",
+"explanation": "Liste les responsables (têtes) de chaque département"
+},
+"e22c0b6a730512003134": {
+"sql": "SELECT termination_reason AS motif, COUNT(*) AS nombre_departs FROM employees WHERE termination_date BETWEEN DATE '2024-01-01' AND DATE '2024-12-31' GROUP BY termination_reason ORDER BY nombre_departs DESC;",
+"explanation": "Compte les départs par motif pour l'année 2024"
+},
+"4335ecfe44bb5a0cef3f": {
+"sql": "SELECT COUNT(*) AS effectif_au_1er_janvier_2025\nFROM employees\nWHERE hire_date <= DATE '2025-01-01'\n  AND (termination_date IS NULL OR termination_date > DATE '2025-01-01');",
+"explanation": "Compte les salariés actifs au 1er janvier 2025 selon la règle R2."
+},
+"35774a06c562cb6b443d": {
+"sql": "SELECT contract_type AS \"Type de contrat\", COUNT(*) AS \"Nombre de salariés actifs\" FROM employees WHERE termination_date IS NULL GROUP BY contract_type ORDER BY \"Nombre de salariés actifs\" DESC;",
+"explanation": "Compte les salariés actifs par type de contrat"
+},
+"7ddab0f4963f96d0e545": {
+"sql": "SELECT s.effective_date AS \"Date d'effet\",\n       s.base_salary   AS \"Salaire de base (EUR)\",\n       s.bonus_target_pct AS \"Bonus cible (%)\"\nFROM   employees e\nJOIN   salaries s ON s.employee_id = e.employee_id\nWHERE  e.employee_code = 'MNT-0100'\nORDER BY s.effective_date;",
+"explanation": "Récupère toutes les lignes de salaire de l'employé MNT-0100."
+}
+}

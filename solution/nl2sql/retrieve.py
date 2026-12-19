@@ -1,0 +1,230 @@
+"""Retrieval over the NL2SQL knowledge base (step 4): examples, tables, business rules, glossary.
+
+The KB is small (18 table docs, 18 examples x 7 vectors), so it is loaded once in memory and searched
+with numpy; no LLM call is made here.
+
+Levels (thresholds calibrated in kb.thresholds, see benchmarks/kb_report.json):
+  L1  best example similarity >= reuse_p99_inter   -> known question: its SQL is the main template
+  L2  >= fewshot_p95_inter                          -> similar examples used as few-shot templates
+  L3  below                                         -> documentation-driven generation (no example)
+Tables = union of (example tables, table-document similarity, glossary / entity lexical hits), then
+"table refinement": the join path between the selected tables is added (e.g. leave_requests ->
+employees -> departments).
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections import deque
+from dataclasses import dataclass, field
+
+import numpy as np
+import psycopg
+from pgvector.psycopg import register_vector
+
+from rag import embedder
+
+# Tuned on table recall / precision (benchmarks/nl2sql_report.json): 4 tables keep recall at 1.0 and halve
+# the prompt; the cross-encoder reranker brought no precision gain for +60-200 ms, so it is off.
+DEFAULT_PARAMS = {"ex_margin": 0.05, "top_doc": 2, "doc_margin": 0.05, "max_tables": 4,
+                  "rerank": False, "rerank_margin": 4.0}
+# The definition every query on a table must respect (other rules come from keywords / glossary / examples).
+# R1 (active employee) is NOT attached to `employees`: it must only be applied when the question is
+# about active staff / headcount (keyword "effectif", "salarié actif"...), see SQL-006 in nl2sql_report.json.
+CORE_RULES = {"salaries": ("R4", "R5"), "leave_balances": ("R9",), "leave_requests": ("R10",),
+              "training_enrollments": ("R11",), "job_postings": ("R13",)}
+FIRST_PERSON = re.compile(r"\b(je|j'|moi|mon|ma|mes|me|m'|my|me|mine|i|i'm|am i|do i)\b", re.I)
+
+# Views that are not in the KB documentation but can be used by the generator.
+EXTRA_DOCS = {
+    "whoami": ("L'utilisateur connecté : une seule ligne (employee_id, role, reference_date). À utiliser pour "
+               "« je / moi / mon / mes » : (SELECT employee_id FROM whoami).", []),
+    "team_salary_stats": ("Statistique salariale agrégée de l'équipe (périmètre direct et indirect) du manager "
+                          "connecté : une ligne (n_employees, avg_base_salary), uniquement si au moins 5 personnes "
+                          "(k-anonymat). Seul moyen pour un manager d'obtenir une moyenne de salaire.",
+                          [{"name": "n_employees", "type": "bigint", "description": "Nombre de salariés"},
+                           {"name": "avg_base_salary", "type": "numeric", "description": "Salaire de base moyen actuel"}]),
+}
+
+
+def norm_text(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s.lower().replace("’", "'"))
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    return " " + re.sub(r"[^a-z0-9]+", " ", s).strip() + " "
+
+
+def term_in(term: str, nq: str) -> bool:
+    """Multi-word glossary term found in a normalised question, tolerant to plural / gender endings:
+    "jeune pousse" matches "jeunes pousses", "pionnier" matches "pionnieres"."""
+    tw, qw = norm_text(term).split(), nq.split()
+    if not tw:
+        return False
+    ok = lambda t, q: q.startswith(t) and len(q) - len(t) <= 3 if len(t) >= 4 else q == t
+    return any(all(ok(t, q) for t, q in zip(tw, qw[i:i + len(tw)])) for i in range(len(qw) - len(tw) + 1))
+
+
+@dataclass
+class Retrieved:
+    level: str
+    best_sim: float
+    examples: list[dict] = field(default_factory=list)      # {id, sim, question, sql, ...}
+    candidates: list[tuple[int, float]] = field(default_factory=list)
+    tables: list[str] = field(default_factory=list)
+    table_scores: dict = field(default_factory=dict)
+    added_for_join: list[str] = field(default_factory=list)
+    rules: list[dict] = field(default_factory=list)
+    glossary: list[dict] = field(default_factory=list)
+    first_person: bool = False
+
+
+class KnowledgeBase:
+    def __init__(self, conn: psycopg.Connection, model_tag: str | None = None, **params):
+        register_vector(conn)
+        self.params = {**DEFAULT_PARAMS, **params}
+        tag = model_tag or embedder.EMBED_TAG
+        self.thresholds = dict(conn.execute("SELECT name, value FROM kb.thresholds WHERE model = %s", (tag,)).fetchall())
+        cols = ["table_name", "summary", "purpose", "dependencies_thoughts", "keys", "connected_tables", "columns",
+                "strong_entities", "category"]
+        self.tables = {r[0]: dict(zip(cols, r)) for r in conn.execute(f"SELECT {', '.join(cols)} FROM kb.table_docs")}
+        ecols = ["example_id", "question", "sql", "normalized_question", "main_clause", "details", "data_sources",
+                 "operations", "min_role"]
+        self.examples = {r[0]: dict(zip(ecols, r)) for r in conn.execute(
+            f"SELECT {', '.join(ecols)} FROM kb.examples WHERE status = 'active'")}
+        rows = conn.execute("""SELECT example_id, embedding FROM kb.example_embeddings
+                               WHERE model = %s AND example_id IN (SELECT example_id FROM kb.examples WHERE status='active')""",
+                            (tag,)).fetchall()
+        self.ex_ids = np.array([r[0] for r in rows])
+        self.ex_vecs = np.vstack([np.asarray(r[1].to_list() if hasattr(r[1], "to_list") else r[1], dtype=np.float32)
+                                  for r in rows]) if rows else np.zeros((0, 1))
+        rows = conn.execute("SELECT table_name, embedding FROM kb.table_doc_embeddings WHERE model = %s", (tag,)).fetchall()
+        self.td_names = [r[0] for r in rows]
+        self.td_vecs = np.vstack([np.asarray(r[1].to_list() if hasattr(r[1], "to_list") else r[1], dtype=np.float32)
+                                  for r in rows])
+        self.rules = [dict(zip(["rule_id", "title", "body", "sql_hint", "tables", "keywords"], r)) for r in conn.execute(
+            "SELECT rule_id, title, body, sql_hint, tables, keywords FROM kb.business_rules WHERE status='active' ORDER BY rule_id")]
+        self.glossary = [dict(zip(["term", "definition", "sql_hint"], r)) for r in conn.execute(
+            "SELECT term, definition, sql_hint FROM kb.glossary WHERE status = 'active'")]
+        self.entity_map = conn.execute("SELECT entity, kind, table_name, weight FROM kb.entity_table_map").fetchall()
+        self.graph = {t: set(d["connected_tables"] or []) & set(self.tables) for t, d in self.tables.items()}
+
+    # ------------------------------------------------------------------ helpers
+    def _join_path(self, selected: list[str]) -> list[str]:
+        """Add the intermediate tables needed to connect the selected tables (BFS in the FK graph)."""
+        if not selected:
+            return []
+        comp, added = {selected[0]}, []
+        for t in selected[1:]:
+            if t in comp or t not in self.graph:
+                comp.add(t)
+                continue
+            prev, q, found = {t: None}, deque([t]), None
+            while q:
+                n = q.popleft()
+                if n in comp:
+                    found = n
+                    break
+                for m in self.graph.get(n, ()):
+                    if m not in prev:
+                        prev[m] = n
+                        q.append(m)
+            comp.add(t)
+            n = prev.get(found) if found else None
+            while n is not None and n != t:
+                if n not in comp:
+                    comp.add(n); added.append(n)
+                n = prev.get(n)
+        return added
+
+    # ------------------------------------------------------------------ main
+    def retrieve(self, question: str, qvec: np.ndarray | None = None, role: str = "employee",
+                 exclude_examples: set[int] | None = None, use_examples: bool = True) -> Retrieved:
+        qvec = embedder.embed([question], kind="query")[0] if qvec is None else qvec
+        nq = norm_text(question)
+        th = self.thresholds
+        # examples: best similarity over each example's cloud
+        best = {}
+        if use_examples and len(self.ex_ids):
+            sims = self.ex_vecs @ qvec
+            for eid, s in zip(self.ex_ids, sims):
+                if exclude_examples and int(eid) in exclude_examples:
+                    continue
+                best[int(eid)] = max(best.get(int(eid), -1.0), float(s))
+        ranked = sorted(best.items(), key=lambda x: -x[1])
+        top = ranked[0][1] if ranked else 0.0
+        if top >= th.get("reuse_p99_inter", 0.72):
+            level, chosen = "L1", [r for r in ranked[:3] if r[1] >= th.get("fewshot_p95_inter", 0.59)]
+        elif top >= th.get("fewshot_p95_inter", 0.59):
+            level, chosen = "L2", [r for r in ranked[:3] if r[1] >= th.get("intra_p01", 0.588)]
+        else:
+            level, chosen = "L3", []
+        examples = [{**self.examples[eid], "sim": round(s, 4)} for eid, s in chosen]
+
+        # tables: candidates from the three sources, each with a score
+        p = self.params
+        scores: dict[str, float] = {}
+        for ex in examples:
+            if ex["sim"] >= top - p["ex_margin"]:
+                for t in (ex["data_sources"] or {}).get("tables", []):
+                    scores[t] = max(scores.get(t, 0), ex["sim"])
+        td = self.td_vecs @ qvec
+        doc_best = {}
+        for n, s in zip(self.td_names, td):
+            doc_best[n] = max(doc_best.get(n, -1.0), float(s))
+        doc_ranked = sorted(doc_best.items(), key=lambda x: -x[1])
+        for n, s in doc_ranked[:p["top_doc"]]:
+            if s >= doc_ranked[0][1] - p["doc_margin"]:
+                scores[n] = max(scores.get(n, 0), s)
+        glossary = [g for g in self.glossary if term_in(g["term"], nq)]
+        lex = {}
+        for ent, kind, t, w in self.entity_map:
+            ne = norm_text(ent)
+            if len(ne.strip()) >= 4 and ne in nq and t in self.tables:
+                lex[t] = lex.get(t, 0) + (1.0 if kind == "major" else 0.5) * min(w, 1.0)
+        for t, w in lex.items():
+            if w >= 1.0:
+                scores[t] = max(scores.get(t, 0), 0.6 + min(w, 3) / 10)
+        if p["rerank"] and len(scores) > 1:                 # cross-encoder on (question, table description)
+            names = list(scores)
+            ce = embedder.rerank_scores(question, [self._table_text(n) for n in names])
+            order = [n for _, n in sorted(zip(ce, names), key=lambda x: -x[0])]
+            keep = [n for n, s in zip(names, ce) if s >= max(ce) - p["rerank_margin"]]
+            scores = {n: scores[n] for n in order if n in keep or n in lex}
+        tables = [t for t, _ in sorted(scores.items(), key=lambda x: -x[1])][:p["max_tables"]]
+        added = self._join_path(tables)
+        tables = tables + added
+        # rules: keyword / glossary hits, rules cited by the retrieved examples, core rule of each table
+        cited = {m for ex in examples for m in re.findall(r"R\d+", ex.get("details") or "")}
+        rules = []
+        for r in self.rules:                                  # prefix match: "active employee" ~ "active employees"
+            kw_hit = any(" " + norm_text(k).strip() in nq for k in (r["keywords"] or []) if len(k) >= 3)
+            gl_hit = any(re.search(rf"\b{r['rule_id']}\b", g["definition"] or "") for g in glossary)
+            core = any(r["rule_id"] in CORE_RULES.get(t, ()) for t in tables)
+            if kw_hit or gl_hit or core or r["rule_id"] in cited:
+                rules.append(r)
+        return Retrieved(level=level, best_sim=round(top, 4), examples=examples, candidates=ranked[:5],
+                         tables=tables, table_scores={t: round(scores.get(t, 0), 3) for t in tables},
+                         added_for_join=added, rules=rules, glossary=glossary,
+                         first_person=bool(FIRST_PERSON.search(question)))
+
+    def _table_text(self, name: str) -> str:
+        d = self.tables[name]
+        return f"{name}: {d['summary']} {d.get('purpose') or ''} Entités : {', '.join(d['strong_entities'] or [])}"
+
+    # ------------------------------------------------------------------ prompt material
+    def table_block(self, name: str) -> str:
+        if name in EXTRA_DOCS:
+            desc, cols = EXTRA_DOCS[name]
+            lines = [f"### {name}", desc]
+        else:
+            d = self.tables[name]
+            desc, cols = d["summary"], d["columns"]
+            lines = [f"### {name}", desc]
+            if d.get("dependencies_thoughts"):
+                lines.append(f"Jointures / pièges : {d['dependencies_thoughts']}")
+        for c in cols:
+            sv = f" — valeurs : {', '.join(c['sample_values'])}" if c.get("sample_values") else ""
+            lines.append(f"- {c['name']} ({c.get('type', '')}) : {c['description']}{sv}")
+        if name in self.tables and (self.tables[name]["keys"] or {}).get("foreign"):
+            lines.append("Clés étrangères : " + ", ".join(f"{f['column']} → {f['references']}"
+                                                         for f in self.tables[name]["keys"]["foreign"]))
+        return "\n".join(lines)

@@ -1,0 +1,23 @@
+# MNT-RH Assistant — one-command start:  docker compose up -d   (from this folder)
+# Step 1: database only. The API service is added in a later step.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: mednumtrust
+      MNT_API_PASSWORD: ${MNT_API_PASSWORD:-change_me_api}
+      MNT_INGEST_PASSWORD: ${MNT_INGEST_PASSWORD:-change_me_ingest}
+    ports: ["${DB_PORT:-5432}:5432"]
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro   # 00_… 01_… run in order on FIRST start only
+      - ../data/hris:/seed/hris:ro                 # provided schema.sql + CSV
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mednumtrust"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  pgdata:

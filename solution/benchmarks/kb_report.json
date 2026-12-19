@@ -1,0 +1,355 @@
+{
+ "generated_at": "2026-12-19 18:54:34",
+ "llm_models": [
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
+  "openai/gpt-oss-20b"
+ ],
+ "embedding_model": "BAAI/bge-m3",
+ "entity_voting": {
+  "n_votes": 5,
+  "min_votes": 3,
+  "entities_union": 491,
+  "entities_strong": 153,
+  "strong_share": 0.3116,
+  "mean_pairwise_jaccard": 0.3564,
+  "per_table": {
+   "sites": {
+    "union": 32,
+    "strong": 9,
+    "mean_pairwise_jaccard": 0.347
+   },
+   "departments": {
+    "union": 29,
+    "strong": 15,
+    "mean_pairwise_jaccard": 0.648
+   },
+   "job_positions": {
+    "union": 31,
+    "strong": 8,
+    "mean_pairwise_jaccard": 0.352
+   },
+   "salary_grid": {
+    "union": 27,
+    "strong": 8,
+    "mean_pairwise_jaccard": 0.304
+   },
+   "employees": {
+    "union": 36,
+    "strong": 18,
+    "mean_pairwise_jaccard": 0.402
+   },
+   "salaries": {
+    "union": 31,
+    "strong": 6,
+    "mean_pairwise_jaccard": 0.241
+   },
+   "leave_types": {
+    "union": 27,
+    "strong": 9,
+    "mean_pairwise_jaccard": 0.337
+   },
+   "leave_requests": {
+    "union": 26,
+    "strong": 10,
+    "mean_pairwise_jaccard": 0.374
+   },
+   "leave_balances": {
+    "union": 27,
+    "strong": 6,
+    "mean_pairwise_jaccard": 0.315
+   },
+   "trainings": {
+    "union": 27,
+    "strong": 5,
+    "mean_pairwise_jaccard": 0.307
+   },
+   "training_enrollments": {
+    "union": 21,
+    "strong": 6,
+    "mean_pairwise_jaccard": 0.353
+   },
+   "performance_reviews": {
+    "union": 24,
+    "strong": 7,
+    "mean_pairwise_jaccard": 0.343
+   },
+   "job_postings": {
+    "union": 24,
+    "strong": 10,
+    "mean_pairwise_jaccard": 0.427
+   },
+   "applications": {
+    "union": 22,
+    "strong": 7,
+    "mean_pairwise_jaccard": 0.408
+   },
+   "expense_caps": {
+    "union": 28,
+    "strong": 7,
+    "mean_pairwise_jaccard": 0.337
+   },
+   "leave_entitlements": {
+    "union": 30,
+    "strong": 9,
+    "mean_pairwise_jaccard": 0.257
+   },
+   "telework_rules": {
+    "union": 24,
+    "strong": 5,
+    "mean_pairwise_jaccard": 0.328
+   },
+   "mutuelle_rates": {
+    "union": 25,
+    "strong": 8,
+    "mean_pairwise_jaccard": 0.335
+   }
+  }
+ },
+ "examples": {
+  "n": 18,
+  "paraphrases": 72,
+  "validation": [
+   {
+    "id": "EX01",
+    "rows": 1,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX02",
+    "rows": 10,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX03",
+    "rows": 1,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX04",
+    "rows": 7,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX05",
+    "rows": 10,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX06",
+    "rows": 1,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX07",
+    "rows": 3,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX08",
+    "rows": 1,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX09",
+    "rows": 3,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX10",
+    "rows": 15,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX11",
+    "rows": 10,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX12",
+    "rows": 1,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX13",
+    "rows": 4,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX14",
+    "rows": 10,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX15",
+    "rows": 2,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX16",
+    "rows": 1,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX17",
+    "rows": 4,
+    "ok": true,
+    "error": null
+   },
+   {
+    "id": "EX18",
+    "rows": 6,
+    "ok": true,
+    "error": null
+   }
+  ],
+  "valid": 18,
+  "min_role": {
+   "employee": 11,
+   "hr_admin": 7
+  },
+  "operations": {
+   "WHERE": 17,
+   "JOIN": 10,
+   "COUNT": 9,
+   "GROUP BY": 8,
+   "IS NULL": 7,
+   "BETWEEN": 5,
+   "ORDER BY": 4,
+   "SUM": 2,
+   "AVG": 2,
+   "ROUND": 2,
+   "SELF JOIN": 2,
+   "CTE": 1,
+   "IN": 1,
+   "MAX": 1,
+   "SUBQUERY": 1,
+   "ARITHMETIC": 1
+  }
+ },
+ "similarity": {
+  "intra": {
+   "n": 180,
+   "mean": 0.8395,
+   "p01": 0.5879,
+   "p05": 0.6643,
+   "median": 0.8525,
+   "hist": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    3,
+    3,
+    6,
+    17,
+    28,
+    30,
+    41,
+    33,
+    18
+   ]
+  },
+  "inter": {
+   "n": 3825,
+   "mean": 0.4222,
+   "median": 0.4139,
+   "p95": 0.5903,
+   "p99": 0.7175,
+   "max": 0.9059,
+   "hist": [
+    0,
+    0,
+    0,
+    8,
+    63,
+    223,
+    634,
+    766,
+    776,
+    613,
+    398,
+    175,
+    78,
+    36,
+    33,
+    17,
+    4,
+    0,
+    1,
+    0
+   ]
+  },
+  "hist_bins": [
+   0.0,
+   0.05,
+   0.1,
+   0.15,
+   0.2,
+   0.25,
+   0.3,
+   0.35,
+   0.4,
+   0.45,
+   0.5,
+   0.55,
+   0.6,
+   0.65,
+   0.7,
+   0.75,
+   0.8,
+   0.85,
+   0.9,
+   0.95,
+   1.0
+  ],
+  "leave_one_out_top1": 0.9667,
+  "leave_one_out_n": 90
+ },
+ "thresholds": {
+  "reuse_p99_inter": 0.7175,
+  "fewshot_p95_inter": 0.5903,
+  "intra_p01": 0.5879
+ },
+ "counts": {
+  "table_docs": 18,
+  "table_doc_embeddings": 72,
+  "examples": 18,
+  "example_embeddings": 126,
+  "business_rules": 16,
+  "glossary": 32,
+  "entity_table_map": 210
+ },
+ "llm_usage": {
+  "calls": 24,
+  "prompt_tokens": 30149,
+  "completion_tokens": 26266,
+  "models": {
+   "openai/gpt-oss-120b": 23,
+   "qwen/qwen3.8-27b": 1
+  }
+ }
+}

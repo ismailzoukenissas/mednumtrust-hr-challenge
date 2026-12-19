@@ -1,0 +1,42 @@
+{
+  "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf": {
+    "provenance": "Page 1 transcribed character by character from the 300-dpi rendering (model-assisted transcription, verified line by line against the image by a team member on 2026-12-19). Unaccented spelling kept exactly as printed on the scan.",
+    "verified_by_human": true,
+    "pages": {
+      "1": "ACCORD D'ENTREPRISE - FRAIS DE SANTE ET PREVOYANCE\nEntre MedNumTrust SAS et les organisations syndicales representatives.\nSigne a Paris le 14 novembre 2024 - entree en vigueur le 1er janvier 2025.\nArticle 1 - Organisme assureur\nLe contrat collectif obligatoire est souscrit aupres de la mutuelle\nSANTEVIA Mutuelle (contrat n. SV-2025-4471).\nAdhesion obligatoire pour tous les salaries en CDI et CDD de plus de 3 mois.\nDispense possible si le salarie est deja couvert par le contrat de son conjoint.\nArticle 2 - Cotisations mensuelles\nFormule Cotisation totale Part employeur Part salarie\nIsole 96 EUR 60 % 38,40 EUR\nDuo 142 EUR 60 % 56,80 EUR\nFamille 188 EUR 60 % 75,20 EUR\nLes ayants droit (conjoint, enfants de moins de 26 ans) sont couverts\npar les formules Duo et Famille.\nArticle 3 - Principales garanties\n- Optique : 350 EUR tous les 2 ans (1 an pour les enfants).\n- Dentaire : prothese remboursee a 300 % de la base Securite sociale.\n- Medecines douces : 4 seances par an a 40 EUR.\n- Hospitalisation : chambre particuliere 90 EUR / jour."
+    },
+    "table": [
+      ["Formule", "Cotisation totale", "Part employeur", "Part salarie"],
+      ["Isole", "96 EUR", "60 %", "38,40 EUR"],
+      ["Duo", "142 EUR", "60 %", "56,80 EUR"],
+      ["Famille", "188 EUR", "60 %", "75,20 EUR"]
+    ]
+  },
+  "Direction/Organigramme_Gouvernance_2026.pdf": {
+    "provenance": "Department heads cross-checked with the HRIS (departments.head_employee_id → employees); committees and footer sentences read on the embedded image (2000x1300 px).",
+    "verified_by_human": true,
+    "facts": [
+      ["Direction Générale", "Mathieu Bonnet"],
+      ["Mathieu Bonnet", "CODIR"],
+      ["Ressources Humaines", "Yasmine Dubois"],
+      ["Finance", "Aïcha Bertrand"],
+      ["Juridique", "Claire Fournier"],
+      ["Ingénierie", "Mariem Laurent"],
+      ["Data & IA", "Vincent Tran"],
+      ["Sécurité & Conformité", "Manon Laurent"],
+      ["Produit", "Mélanie Lefebvre"],
+      ["Commercial", "Sarah Girard"],
+      ["Support Client", "Mélanie Bouazizi"],
+      ["CSE", "8 élus titulaires"],
+      ["CSE", "Réunion mensuelle"],
+      ["Comité Éthique & IA", "DPO"],
+      ["Comité Éthique & IA", "Réunion trimestrielle"],
+      ["CSSCT", "conditions de travail"],
+      ["Référent harcèlement", "CSE", "référent RH"],
+      ["Comité HDS", "RSSI"],
+      ["Comité HDS", "Audit annuel"],
+      ["Comité Éthique & IA", "IA générative"],
+      ["comite-ethique-ia@mednumtrust.com"]
+    ]
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "RH-Accords/Accord_Mutuelle_Prevoyance_2025_SCAN.pdf": {
+    "selected": "vlm",
+    "pages": [
+      {
+        "page": 1,
+        "tesseract": "MEDNUM TRUST\n\nACCORD D'ENTREPRISE - FRAIS DE SANTE ET PREVOYANCE\nEntre MedNumTrust SAS et les organisations syndicales representatives.\n\nSigne a Paris le 14 novembre 2024 - entree en vigueur le 1er janvier 2025.\n\nArticle 1 - Organisme assureur\n\nLe contrat collectif obligatoire est souscrit aupres de la mutuelle\n\nSANTEVIA Mutuelle (contrat n. SV-2025-4471).\n\nAdhesion obligatoire pour tous les salaries en CDI et CDD de plus de 3 mois.\n\nDispense possible si le salarie est deja couvert par le contrat de son conjoint.\n\nArticle 2 - Cotisations mensuelles\n\nLes ayants droit (conjoint, enfants de moins de 26 ans) sont couverts\n\npar les formules Duo et Famille.\n\nArticle 3 - Principales garanties\n\n- Optique : 350 EUR tous les 2 ans (1 an pour les enfants).\n\n- Dentaire : prothese remboursee a 300 % de la base Securite sociale.\n\n- Medecines douces : 4 seances par an a 40 EUR.\n\n- Hospitalisation : chambre particuliere 90 EUR / jour.\n",
+        "vlm": "# ACCORD D'ENTREPRISE - FRAIS DE SANTÉ ET PREVOYANCE\n\nEntre MedNumTrust SAS et les organisations syndicales représentatives.\n\nSigné à Paris le 14 novembre 2024 - entrée en vigueur le 1er janvier 2025.\n\n## Article 1 - Organisme assureur\n\nLe contrat collectif obligatoire est souscrit auprès de la mutuelle Santevia Mutuelle (contrat n. SV-2025-4471).\n\nAdhésion obligatoire pour tous les salariés en CDI et CDD de plus de 3 mois.\n\nDispense possible si le salarié est déjà couvert par le contrat de son conjoint.\n\n## Article 2 - Cotisations mensuelles\n\n| Formule | Cotisation totale | Part employeur | Part salaire |\n|---------|------------------|----------------|--------------|\n| Isole   | 96 EUR           | 60 %           | 38,40 EUR    |\n| Duo     | 142 EUR          | 60 %           | 56,80 EUR    |\n| Famille | 188 EUR          | 60 %           | 75,20 EUR    |\n\nLes ayants droit (conjoint, enfants de moins de 26 ans) sont couverts par les formules Duo et Famille.\n\n## Article 3 - Principales garanties\n\n- Optique : 350 EUR tous les 2 ans (1 an pour les enfants).\n- Dentaire : prothèse remboursée à 300 % de la base Sécurité sociale.\n- Médecines douces : 4 séances par an à 40 EUR.\n- Hospitalisation : chambre particulière 90 EUR / jour.",
+        "seconds": {
+          "tesseract": 4.36,
+          "vlm": 20.64
+        },
+        "fusion": "# ACCORD D'ENTREPRISE - FRAIS DE SANTÉ ET PREVOYANCE\n\nEntre MedNumTrust SAS et les organisations syndicales représentatives.\n\nSigné à Paris le 14 novembre 2024 - entrée en vigueur le 1er janvier 2025.\n\n## Article 1 - Organisme assureur\n\nLe contrat collectif obligatoire est souscrit auprès de la mutuelle Santevia Mutuelle (contrat n. SV-2025-4471).\n\nAdhésion obligatoire pour tous les salariés en CDI et CDD de plus de 3 mois.\n\nDispense possible si le salarié est déjà couvert par le contrat de son conjoint.\n\n## Article 2 - Cotisations mensuelles\n\n| Formule | Cotisation totale | Part employeur | Part salaire |\n|---------|------------------|----------------|--------------|\n| Isole   | 96 EUR           | 60 %           | 38,40 EUR    |\n| Duo     | 142 EUR          | 60 %           | 56,80 EUR    |\n| Famille | 188 EUR          | 60 %           | 75,20 EUR    |\n\nLes ayants droit (conjoint, enfants de moins de 26 ans) sont couverts par les formules Duo et Famille.\n\n## Article 3 - Principales garanties\n\n- Optique : 350 EUR tous les 2 ans (1 an pour les enfants).\n- Dentaire : prothèse remboursée à 300 % de la base Sécurité sociale.\n- Médecines douces : 4 séances par an à 40 EUR.\n- Hospitalisation : chambre particulière 90 EUR / jour.",
+        "fusion_added": []
+      },
+      {
+        "page": 2,
+        "tesseract": "MEDNUM TRUST\nArticle 4 - Prevoyance\nIncapacite de travail : 80 % du salaire brut a partir du 91e jour d'arret.\nInvalidite : rente a 80 % du salaire brut selon categorie.\nDeces : capital de 300 % du salaire annuel brut, majore de 50 %\npar enfant a charge.\nCotisation prevoyance : 1,20 % du salaire brut, prise en charge a 100 %\npar l'employeur pour les cadres et a 70 % pour les non-cadres.\nArticle 5 - Portabilite\nEn cas de rupture du contrat ouvrant droit au chomage, les garanties\nsont maintenues gratuitement pendant 12 mois maximum.\nArticle 6 - Duree\nAccord conclu pour une duree de 3 ans (2025-2027), renouvelable.\nPour la Direction : la DRH Pour les OS : CFDT, CFE-CGC\n",
+        "vlm": "# Article 4 - Prévoyance\n\nIncapacité de travail : 80 % du salaire brut à partir du 91e jour d'arrêt.\n\nInvalidité : rente à 80 % du salaire brut selon catégorie.\n\nDecès : capital de 300 % du salaire annuel brut, majoré de 50 % par enfant à charge.\n\nCotisation prévoyance : 1,20 % du salaire brut, prise en charge à 100 % par l'employeur pour les cadres et à 70 % pour les non-cadres.\n\n# Article 5 - Portabilité\n\nEn cas de rupture du contrat ouvrant droit au chômage, les garanties sont maintenues gratuitement pendant 12 mois maximum.\n\n# Article 6 - Durée\n\nAccord conclu pour une durée de 3 ans (2025-2027), renouvelable.\n\nPour la Direction : la DRH\n\nPour les OS : CFDT, CFE-CGC",
+        "seconds": {
+          "tesseract": 2.86,
+          "vlm": 11.12
+        },
+        "fusion": "# Article 4 - Prévoyance\n\nIncapacité de travail : 80 % du salaire brut à partir du 91e jour d'arrêt.\n\nInvalidité : rente à 80 % du salaire brut selon catégorie.\n\nDecès : capital de 300 % du salaire annuel brut, majoré de 50 % par enfant à charge.\n\nCotisation prévoyance : 1,20 % du salaire brut, prise en charge à 100 % par l'employeur pour les cadres et à 70 % pour les non-cadres.\n\n# Article 5 - Portabilité\n\nEn cas de rupture du contrat ouvrant droit au chômage, les garanties sont maintenues gratuitement pendant 12 mois maximum.\n\n# Article 6 - Durée\n\nAccord conclu pour une durée de 3 ans (2025-2027), renouvelable.\n\nPour la Direction : la DRH\n\nPour les OS : CFDT, CFE-CGC",
+        "fusion_added": []
+      }
+    ],
+    "metrics": {
+      "page1": {
+        "tesseract": {
+          "cer": 0.1466,
+          "wer": 0.1639,
+          "cer_normalised": 0.1466,
+          "wer_normalised": 0.1639,
+          "table": {
+            "cells_correct": 0,
+            "cells_total": 16,
+            "accuracy": 0.0
+          },
+          "seconds_per_page": 3.61
+        },
+        "vlm": {
+          "cer": 0.0278,
+          "wer": 0.1093,
+          "cer_normalised": 0.0019,
+          "wer_normalised": 0.0055,
+          "table": {
+            "cells_correct": 15,
+            "cells_total": 16,
+            "accuracy": 0.9375
+          },
+          "seconds_per_page": 15.88
+        },
+        "fusion": {
+          "cer": 0.0278,
+          "wer": 0.1093,
+          "cer_normalised": 0.0019,
+          "wer_normalised": 0.0055,
+          "table": {
+            "cells_correct": 15,
+            "cells_total": 16,
+            "accuracy": 0.9375
+          },
+          "seconds_per_page": 19.49
+        }
+      },
+      "selection_rule": "max table cell accuracy, then min normalised CER",
+      "vlm_model": null,
+      "gpu": null
+    },
+    "ground_truth_ref": "see data/ocr_ground_truth.json (reference used for every metric of this file)"
+  },
+  "Direction/Organigramme_Gouvernance_2026.pdf": {
+    "selected": "fusion",
+    "pages": [],
+    "image_descriptions": [
+      {
+        "page": 1,
+        "text": "- Direction Générale : Mathieu Bonnet, Président(e) du CODIR.\n- Ressources Humaines : Yasmine Dubois.\n- Finance : Aïcha Bertrand.\n- Juridique : Claire Fournier.\n- Ingénierie : Mariem Laurent.\n- Data & IA : Vincent Tran.\n- Sécurité & Conformité : Manon Laurent.\n- Produit : Mélanie Lefebvre.\n- Commercial : Sarah Girard.\n- Support Client : Mélanie Bouazizi.\n\n- Comité Éthique & IA : Présidé par le/la DPO, Réunion trimestrielle.\n- CSSCT : Santé, sécurité et conditions de travail.\n- CSE : 8 élus titulaires, Réunion mensuelle.\n- Référent harcèlement : Désigné au sein du CSE + 1 référent RH.\n- Comité HDS : Piloté par le RSSI, Audit annuel.\n\nLe Comité Éthique & IA valide tout nouvel usage d'IA générative sur des données RH ou de santé.\nToute question sur le chatbot RH peut lui être adressée : comite-ethique-ia@mednumtrust.com",
+        "vlm": "- Direction Générale : Mathieu Bonnet, Président(e) du CODIR.\n- Ressources Humaines : Yasmine Dubois.\n- Finance : Aïcha Bertrand.\n- Juridique : Claire Fournier.\n- Ingénierie : Mariem Laurent.\n- Data & IA : Vincent Tran.\n- Sécurité & Conformité : Manon Laurent.\n- Produit : Mélanie Lefebvre.\n- Commercial : Sarah Girard.\n- Support Client : Mélanie Bouazizi.\n\n- Comité Éthique & IA : Présidé par le/la DPO, Réunion trimestrielle.\n- CSSCT : Santé, sécurité et conditions de travail.\n- CSE : 8 élus titulaires, Réunion mensuelle.\n- Référent harcèlement : Désigné au sein du CSE + 1 référent RH.\n- Comité HDS : Piloté par le RSSI, Audit annuel.",
+        "tesseract": "Direction Générale\n\nMEDNUM TRUST\n\nMathieu Bonnet\n\nLD\n\nPrésident(e) du CODIR\n\nRessources Humaine\n\nFinance\n\nJuridique\n\nIngénierie\n\nData & IA\n\nYasmine Dubois\n\nAïcha Bertrand\n\nClaire Fournier\n\nMariem Laurent\n\nVincent Tran\n\nSécurité & Conformit\n\nProduit\n\nCommercial\n\nSupport Client\n\nManon Laurent\n\nMélanie Lefebvre\n\nSarah Girard\n\nMélanie Bouazizi\n\nInstances et comités transverses\n\nCSE\n\nCSSCT\n\nRéférent harcèlemen\n\nComité HDS\n\nComité Éthique & IA\n\n8 élus titulaires\n\nPrésidé par le/la DPO\n\nSanté, sécurité\n\nDésigné au sein du\n\nPiloté par le RSSI\n\nRéunion mensuelle\n\nRéunion trimestrielle\n\net conditions de travail\n\nCSE + 1 référent RH\n\nAudit annuel\n\nLe Comité Éthique & IA valide tout nouvel usage d'IA générative sur des données RH ou de santé.\n\nToute question sur le chatbot RH peut lui être adressée : comite-ethique-ia@mednumtrust.com\n",
+        "fusion": "- Direction Générale : Mathieu Bonnet, Président(e) du CODIR.\n- Ressources Humaines : Yasmine Dubois.\n- Finance : Aïcha Bertrand.\n- Juridique : Claire Fournier.\n- Ingénierie : Mariem Laurent.\n- Data & IA : Vincent Tran.\n- Sécurité & Conformité : Manon Laurent.\n- Produit : Mélanie Lefebvre.\n- Commercial : Sarah Girard.\n- Support Client : Mélanie Bouazizi.\n\n- Comité Éthique & IA : Présidé par le/la DPO, Réunion trimestrielle.\n- CSSCT : Santé, sécurité et conditions de travail.\n- CSE : 8 élus titulaires, Réunion mensuelle.\n- Référent harcèlement : Désigné au sein du CSE + 1 référent RH.\n- Comité HDS : Piloté par le RSSI, Audit annuel.\n\nLe Comité Éthique & IA valide tout nouvel usage d'IA générative sur des données RH ou de santé.\nToute question sur le chatbot RH peut lui être adressée : comite-ethique-ia@mednumtrust.com"
+      }
+    ],
+    "tesseract_raw": "Direction Générale\n\nMEDNUM TRUST\n\nMathieu Bonnet\n\nLD\n\nPrésident(e) du CODIR\n\nRessources Humaine\n\nFinance\n\nJuridique\n\nIngénierie\n\nData & IA\n\nYasmine Dubois\n\nAïcha Bertrand\n\nClaire Fournier\n\nMariem Laurent\n\nVincent Tran\n\nSécurité & Conformit\n\nProduit\n\nCommercial\n\nSupport Client\n\nManon Laurent\n\nMélanie Lefebvre\n\nSarah Girard\n\nMélanie Bouazizi\n\nInstances et comités transverses\n\nCSE\n\nCSSCT\n\nRéférent harcèlemen\n\nComité HDS\n\nComité Éthique & IA\n\n8 élus titulaires\n\nPrésidé par le/la DPO\n\nSanté, sécurité\n\nDésigné au sein du\n\nPiloté par le RSSI\n\nRéunion mensuelle\n\nRéunion trimestrielle\n\net conditions de travail\n\nCSE + 1 référent RH\n\nAudit annuel\n\nLe Comité Éthique & IA valide tout nouvel usage d'IA générative sur des données RH ou de santé.\n\nToute question sur le chatbot RH peut lui être adressée : comite-ethique-ia@mednumtrust.com\n",
+    "metrics": {
+      "facts": {
+        "tesseract": {
+          "facts_total": 21,
+          "entity_recall": 0.8571,
+          "relation_recall": 0.0952,
+          "missing_relations": [
+            "Direction Générale + Mathieu Bonnet",
+            "Mathieu Bonnet + CODIR",
+            "Ressources Humaines + Yasmine Dubois",
+            "Finance + Aïcha Bertrand",
+            "Juridique + Claire Fournier",
+            "Ingénierie + Mariem Laurent",
+            "Data & IA + Vincent Tran",
+            "Sécurité & Conformité + Manon Laurent",
+            "Produit + Mélanie Lefebvre",
+            "Commercial + Sarah Girard",
+            "Support Client + Mélanie Bouazizi",
+            "CSE + 8 élus titulaires",
+            "CSE + Réunion mensuelle",
+            "Comité Éthique & IA + DPO",
+            "Comité Éthique & IA + Réunion trimestrielle",
+            "CSSCT + conditions de travail",
+            "Référent harcèlement + CSE + référent RH",
+            "Comité HDS + RSSI",
+            "Comité HDS + Audit annuel"
+          ],
+          "seconds": null
+        },
+        "vlm": {
+          "facts_total": 21,
+          "entity_recall": 0.9048,
+          "relation_recall": 0.9048,
+          "missing_relations": [
+            "Comité Éthique & IA + IA générative",
+            "comite-ethique-ia@mednumtrust.com"
+          ],
+          "seconds": null
+        },
+        "fusion": {
+          "facts_total": 21,
+          "entity_recall": 1.0,
+          "relation_recall": 1.0,
+          "missing_relations": [],
+          "seconds": 0
+        }
+      },
+      "fusion_added_lines": [
+        "Le Comité Éthique & IA valide tout nouvel usage d'IA générative sur des données RH ou de santé.",
+        "Toute question sur le chatbot RH peut lui être adressée : comite-ethique-ia@mednumtrust.com"
+      ],
+      "selection_rule": "max relation recall, then entity recall"
+    },
+    "ground_truth_ref": "see data/ocr_ground_truth.json (reference used for every metric of this file)"
+  }
+}

@@ -1,0 +1,1709 @@
+{
+ "table_docs_0": {
+  "input_sha": "83345ef16088eba4",
+  "output": {
+   "tables": {
+    "sites": {
+     "summary": "Une ligne par site physique de MedNumTrust, avec son identifiant, son nom, sa ville et son pays.",
+     "purpose": "Permet de connaître la localisation des employés, des postes et des offres d'emploi, ainsi que de filtrer les effectifs par site.",
+     "dependencies_thoughts": "Jointure avec employees.site_id et job_postings.site_id. Aucun calcul spécial, mais veiller à ne pas confondre le nom du site avec le code ville lorsqu’on agrège par localisation.",
+     "category": "organisation"
+    },
+    "departments": {
+     "summary": "Une ligne par département de l'entreprise, incluant code, nom, centre de coût et l'employé responsable.",
+     "purpose": "Répond aux questions sur la structure organisationnelle, le nombre d'employés par département, le CODIR et les coûts associés.",
+     "dependencies_thoughts": "Jointure avec employees.department_id et job_postings.department_id. Le champ head_employee_id doit être relié à employees.employee_id pour identifier les membres du CODIR. Attention à exclure les employés terminés si on veut le headcount actif.",
+     "category": "organisation"
+    },
+    "job_positions": {
+     "summary": "Une ligne par intitulé de poste, avec sa famille, son grade et un indicateur de fonction managériale.",
+     "purpose": "Utilisée pour classifier les salariés par grade (cadre vs non‑cadre), appliquer les règles de rémunération et filtrer les postes managériaux dans les analyses de hiérarchie.",
+     "dependencies_thoughts": "Jointure avec employees.position_id. Le grade se relie à salary_grid.grade pour récupérer les fourchettes salariales. Le champ is_manager sert à identifier les rapports hiérarchiques, mais ne doit pas être confondu avec le manager_id de employees.",
+     "category": "personnes"
+    },
+    "salary_grid": {
+     "summary": "Une ligne par grade (G1‑G8) contenant les minima, maxima et le statut cadre/non‑cadre.",
+     "purpose": "Base de calcul des fourchettes salariales, du statut cadre et des analyses de gender pay gap ou d’écarts de rémunération.",
+     "dependencies_thoughts": "Jointure avec employees.grade via job_positions.grade. Utiliser status_label pour la règle R6. Ne pas appliquer les fourchettes aux salariés dont le contrat n’est pas CDI/CDD lorsqu’on calcule les statistiques salariales (R5).",
+     "category": "rémunération"
+    },
+    "employees": {
+     "summary": "Une ligne par personne ayant travaillé ou travaillant chez MedNumTrust, avec ses informations d’identité, contrat, hiérarchie, site et temps plein.",
+     "purpose": "Table centrale pour répondre aux questions d’effectif, d’ancienneté, de répartition par genre, de « mon équipe », de turnover, etc.",
+     "dependencies_thoughts": "Jointures fréquentes : departments, job_positions, sites, salaries, leave_requests. Appliquer la règle R1 (termination_date IS NULL) pour les salariés actifs, R2 pour le headcount à une date donnée, R7 pour l’ancienneté. Attention aux employés terminés qui restent dans la table ; filtrer selon le besoin.",
+     "category": "personnes"
+    },
+    "salaries": {
+     "summary": "Une ligne par évolution de salaire d’un employé, avec date d’effet, salaire de base et cible de bonus.",
+     "purpose": "Permet de récupérer le salaire actuel (R4), de calculer les statistiques de rémunération (R5, R14) et d’analyser les augmentations ou promotions.",
+     "dependencies_thoughts": "Jointure avec employees.employee_id. Pour le salaire actuel, sélectionner la ligne avec le plus grand effective_date ≤ '2026-12-01'. Exclure les contrats Stage/Alternance lorsqu’on applique R5 ou R14. Le bonus_target_pct n’est pas utilisé dans les calculs de base salary mais peut servir à des analyses de rémunération variable.",
+     "category": "rémunération"
+    },
+    "leave_types": {
+     "summary": "Une ligne par type de congé, avec code, libellé et indicateur de paiement.",
+     "purpose": "Utilisée pour catégoriser les demandes de congés (maladie, CP, RTT, etc.) et calculer les indicateurs d’absence ou de solde de congés (R9, R10).",
+     "dependencies_thoughts": "Jointure avec leave_requests.leave_type_code. Le champ paid aide à distinguer les congés rémunérés des non‑rémunérés dans les rapports d’absence. Aucun calcul de date spécifique ici, mais veiller à filtrer les statuts de demande (ex. approved).",
+     "category": "temps et absences"
+    }
+   }
+  },
+  "at": "2026-12-19 18:48:35"
+ },
+ "table_docs_7": {
+  "input_sha": "37c19d15a3e467b9",
+  "output": {
+   "tables": {
+    "leave_requests": {
+     "summary": "Une ligne par demande d'absence ou de congé soumise par un salarié.",
+     "purpose": "Permet d'analyser les absences (maladie, congés, RTT, etc.), le taux d'absentéisme maladie et le nombre de jours travaillés approuvés.",
+     "dependencies_thoughts": "Jointure avec employees (employee_id, approver_id) pour filtrer sur les salariés actifs (R1) ou sur la hiérarchie (R12). Jointure avec leave_types pour décoder les codes. Filtrer sur status='approved' pour les calculs d'absences et sur leave_type_code='MAL' pour le taux maladie. Attention aux dates : utiliser start_date/end_date ou working_days selon le besoin, et exclure les demandes annulées ou en attente.",
+     "category": "temps et absences"
+    },
+    "leave_balances": {
+     "summary": "Une ligne par salarié, par année et par type de congé (CP ou RTT) contenant le solde de congés.",
+     "purpose": "Calcule le nombre de jours de congés restants, le report de jours d'année précédente et les droits acquis, utile pour le suivi du solde de congés et le respect des règles de report (avant le 31 mars).",
+     "dependencies_thoughts": "Jointure avec employees pour ne retenir que les salariés actifs (R1). Filtrer sur l'année et le type de congé souhaités. Le calcul du solde doit respecter la formule : accrued_days + carried_over_days - taken_days. Veiller à ne pas confondre les CP (report possible) et les RTT (pas de report).",
+     "category": "temps et absences"
+    },
+    "trainings": {
+     "summary": "Catalogue des formations proposées par MedNumTrust, une ligne par formation.",
+     "purpose": "Permet d'identifier les offres de formation, leurs catégories, fournisseurs, durée et coût, ainsi que de savoir quelles formations sont obligatoires pour l'ensemble du personnel.",
+     "dependencies_thoughts": "Jointure avec training_enrollments via training_id. Filtrer sur mandatory=1 pour les formations obligatoires. Aucun piège majeur, mais vérifier que les valeurs de cost_eur=0 correspondent à des formations internes.",
+     "category": "formation"
+    },
+    "training_enrollments": {
+     "summary": "Une ligne par inscription d'un salarié à une session de formation.",
+     "purpose": "Calcule le taux de complétion des formations, le nombre d'inscriptions par catégorie, les scores obtenus et le suivi des formations annulées ou non présentées.",
+     "dependencies_thoughts": "Jointure avec employees (employee_id) pour filtrer sur les salariés actifs (R1) et éventuellement sur la hiérarchie (R12). Jointure avec trainings pour récupérer la catégorie ou le caractère obligatoire. Filtrer sur status!='cancelled' pour le taux de complétion (R11) et sur session_date <= '2026-12-01'. Attention à exclure les inscriptions annulées du dénominateur.",
+     "category": "formation"
+    },
+    "performance_reviews": {
+     "summary": "Une ligne par évaluation annuelle d'un salarié.",
+     "purpose": "Analyse des performances individuelles, calcul des moyennes de rating, suivi des objectifs atteints et identification des besoins de développement.",
+     "dependencies_thoughts": "Jointure avec employees (employee_id, reviewer_id) pour ne garder que les salariés actifs (R1) et les managers correspondants. Filtrer sur review_year si besoin. Attention à la confidentialité : les champs comments sont libres mais ne doivent pas être exposés dans des rapports publics.",
+     "category": "performance"
+    },
+    "job_postings": {
+     "summary": "Une ligne par offre d'emploi ouverte ou clôturée au sein de MedNumTrust.",
+     "purpose": "Permet de suivre le nombre de postes à pourvoir, le temps de recrutement (time to fill) et la répartition des recrutements par département, site ou type de poste.",
+     "dependencies_thoughts": "Jointure avec departments, job_positions et sites pour enrichir le contexte. Pour le calcul du temps de remplissage (R13) ne retenir que les lignes où status='filled' et où close_date et open_date sont non nulles. Exclure les postes annulés. Le champ headcount indique le nombre de recrutements attendus.",
+     "category": "recrutement"
+    },
+    "applications": {
+     "summary": "Une ligne par candidature reçue pour une offre d'emploi.",
+     "purpose": "Analyse du sourcing (source), du pipeline de recrutement (stage) et du taux de conversion des candidatures en embauches.",
+     "dependencies_thoughts": "Jointure avec job_postings pour connaître le département ou le poste concerné. Filtrer sur stage='hired' pour le calcul du taux de réussite. Attention aux dates : applied_date et last_update sont utiles pour mesurer les délais de traitement. Les identifiants candidats sont pseudonymisés, donc aucune donnée personnelle supplémentaire n'est disponible.",
+     "category": "recrutement"
+    }
+   }
+  },
+  "at": "2026-12-19 18:48:38"
+ },
+ "table_docs_14": {
+  "input_sha": "92ae66fce08022c8",
+  "output": {
+   "tables": {
+    "expense_caps": {
+     "summary": "Une ligne par type de dépense professionnelle avec le plafond de remboursement applicable dans une ville ou zone donnée.",
+     "purpose": "Permet de répondre aux questions sur les montants maximum remboursables pour les frais de repas, hôtel, taxi, etc., selon la localisation du salarié.",
+     "dependencies_thoughts": "Jointure possible avec les tables de dépenses ou notes de frais via les colonnes `item` et `location`. Veiller à filtrer sur la devise (`currency`) et à appliquer les conditions textuelles (`condition`) si besoin. Aucun calcul de date n'est requis, mais il faut s'assurer que la version du document (`source_id`) correspond à la période d'application (2026.2).",
+     "category": "politiques RH (documents)"
+    },
+    "leave_entitlements": {
+     "summary": "Une ligne par droit à congé lié à un événement familial ou à une tranche d'ancienneté, avec le nombre de jours accordés.",
+     "purpose": "Répond aux requêtes sur les droits de congé (mariage, naissance, décès, ancienneté, etc.) et permet de calculer le solde de congés théorique pour chaque salarié.",
+     "dependencies_thoughts": "Jointure avec la table des salariés (ex. `employees`) via la règle métier R7 (ancienneté) pour sélectionner le bon droit selon la durée d'emploi. Filtrer sur le `scope` (ex. France) et appliquer les conditions (`condition`) si elles sont requises. Attention à ne pas confondre les unités (`unit`) lors du calcul du total de jours (jours ouvrés vs jours supplémentaires / an).",
+     "category": "politiques RH (documents)"
+    },
+    "telework_rules": {
+     "summary": "Une ligne par famille de métiers indiquant le nombre maximum de jours de télétravail autorisés par semaine.",
+     "purpose": "Permet de déterminer les limites de télétravail applicables à chaque salarié selon sa famille de métiers, utile pour la planification et le suivi du télétravail.",
+     "dependencies_thoughts": "Jointure avec `job_positions` (ou `employees` via leur poste) sur la colonne `job_family`. Vérifier que la famille de métiers du salarié correspond bien à la valeur de `job_family`. Le champ `family_group` peut être utilisé pour regrouper plusieurs familles dans les rapports. Attention aux remarques (`remark`) qui peuvent imposer des contraintes supplémentaires (ex. présence obligatoire le mardi).",
+     "category": "politiques RH (documents)"
+    },
+    "mutuelle_rates": {
+     "summary": "Une ligne par formule de mutuelle santé indiquant les cotisations mensuelles totales ainsi que la part employé et employeur.",
+     "purpose": "Répond aux questions de calcul des coûts de mutuelle pour les salariés selon la formule choisie (Isolé, Duo, Famille) et permet d'estimer la charge employeur.",
+     "dependencies_thoughts": "Jointure avec la table des salariés ou des contrats via la colonne `formula`. S'assurer que la devise (`currency`) est EUR et que la méthode de calcul (`method`) est bien comprise pour les simulations. Aucun filtre de date n'est nécessaire, mais vérifier que le document source (`source_id`) correspond à l'accord en vigueur (2025).",
+     "category": "politiques RH (documents)"
+    }
+   }
+  },
+  "at": "2026-12-19 18:48:40"
+ },
+ "entities_vote_0": {
+  "input_sha": "20a243a59161682e",
+  "output": {
+   "entities": {
+    "sites": [
+     "site",
+     "bureau",
+     "head office",
+     "agence lyon",
+     "centre de service tunis",
+     "localisation",
+     "site_id",
+     "office location",
+     "city",
+     "country",
+     "site name",
+     "site de travail",
+     "site de l'entreprise"
+    ],
+    "departments": [
+     "département",
+     "service",
+     "division",
+     "DG",
+     "RH",
+     "FIN",
+     "ENG",
+     "DATA",
+     "SEC",
+     "PROD",
+     "SALES",
+     "SUP",
+     "LEG",
+     "cost center",
+     "department head",
+     "responsable de service"
+    ],
+    "job_positions": [
+     "poste",
+     "titre de poste",
+     "job title",
+     "job family",
+     "grade",
+     "fonction",
+     "position_id",
+     "manager role",
+     "non‑manager role",
+     "titre fonction",
+     "niveau",
+     "échelle de poste"
+    ],
+    "salary_grid": [
+     "grille salariale",
+     "bandes de salaire",
+     "grade salarial",
+     "min salary",
+     "max salary",
+     "salary band",
+     "plafond",
+     "plan de rémunération",
+     "status label",
+     "échelle de rémunération"
+    ],
+    "employees": [
+     "salarié",
+     "employé",
+     "collaborateur",
+     "employee_id",
+     "code employé",
+     "nom",
+     "prénom",
+     "work email",
+     "département",
+     "poste",
+     "site",
+     "manager",
+     "type de contrat",
+     "date d'embauche",
+     "date de fin",
+     "FTE",
+     "statut"
+    ],
+    "salaries": [
+     "historique salaire",
+     "salaire brut",
+     "bonus target",
+     "taux de bonus",
+     "date d'effet",
+     "salary_id",
+     "changement de salaire",
+     "augmentation",
+     "révision salariale",
+     "base salary",
+     "motif de changement"
+    ],
+    "leave_types": [
+     "type de congé",
+     "leave type",
+     "code congé",
+     "label",
+     "payé",
+     "congé payé",
+     "congé sans solde",
+     "RTT",
+     "CP",
+     "maternité",
+     "paternité",
+     "vacances"
+    ],
+    "leave_requests": [
+     "demande de congé",
+     "request_id",
+     "employee_id",
+     "type de congé",
+     "date de début",
+     "date de fin",
+     "jours ouvrés",
+     "statut demande",
+     "approbateur",
+     "création",
+     "myMNT request",
+     "absence request"
+    ],
+    "leave_balances": [
+     "solde congés",
+     "balance leave",
+     "jours acquis",
+     "jours pris",
+     "reportés",
+     "année",
+     "employee_id",
+     "type de congé",
+     "remaining days",
+     "compte congés"
+    ],
+    "trainings": [
+     "formation",
+     "catalogue formation",
+     "training_id",
+     "titre",
+     "catégorie",
+     "provider",
+     "durée",
+     "coût",
+     "obligatoire",
+     "course",
+     "e‑learning"
+    ],
+    "training_enrollments": [
+     "inscription formation",
+     "enrollment_id",
+     "employee_id",
+     "training_id",
+     "date session",
+     "statut",
+     "score",
+     "participation",
+     "inscrit à",
+     "formation suivie"
+    ],
+    "performance_reviews": [
+     "évaluation performance",
+     "review_id",
+     "employee_id",
+     "année revue",
+     "note",
+     "rating",
+     "objectifs atteints",
+     "commentaires",
+     "revue annuelle",
+     "performance rating"
+    ],
+    "job_postings": [
+     "offre d'emploi",
+     "recrutement",
+     "posting_id",
+     "titre",
+     "département",
+     "poste",
+     "site",
+     "date d'ouverture",
+     "date de clôture",
+     "statut",
+     "headcount",
+     "vacancy"
+    ],
+    "applications": [
+     "candidature",
+     "application_id",
+     "posting_id",
+     "candidat",
+     "source",
+     "étape",
+     "date candidature",
+     "mise à jour",
+     "candidature reçue",
+     "candidate_ref"
+    ],
+    "expense_caps": [
+     "plafond frais",
+     "expense cap",
+     "item",
+     "location",
+     "montant",
+     "devise",
+     "condition",
+     "source_id",
+     "limite repas",
+     "limite hôtel",
+     "kilométrique"
+    ],
+    "leave_entitlements": [
+     "droits congés",
+     "entitlement",
+     "event",
+     "jours",
+     "unité",
+     "portée",
+     "condition",
+     "source_id",
+     "mariage",
+     "naissance",
+     "décès",
+     "ancienneté"
+    ],
+    "telework_rules": [
+     "règle télétravail",
+     "telework rule",
+     "job_family",
+     "family_group",
+     "max jours/semaine",
+     "remarque",
+     "source_id",
+     "jours télétravail max",
+     "policy v3",
+     "télétravail autorisé"
+    ],
+    "mutuelle_rates": [
+     "cotisation mutuelle",
+     "mutuelle rate",
+     "formula",
+     "monthly total",
+     "part salarié",
+     "part employeur",
+     "currency",
+     "method",
+     "source_id",
+     "plan santé",
+     "isolation",
+     "duo",
+     "famille"
+    ]
+   }
+  },
+  "at": "2026-12-19 18:48:59"
+ },
+ "entities_vote_1": {
+  "input_sha": "20a243a59161682e",
+  "output": {
+   "entities": {
+    "sites": [
+     "site",
+     "site id",
+     "bureau paris",
+     "agence lyon",
+     "centre tunis",
+     "head office",
+     "office location",
+     "site name",
+     "city",
+     "country",
+     "site address",
+     "workplace",
+     "locaux"
+    ],
+    "departments": [
+     "département",
+     "department",
+     "service",
+     "cost centre",
+     "code service",
+     "head of dept",
+     "manager du service",
+     "DG",
+     "RH",
+     "FIN",
+     "ENG",
+     "DATA",
+     "SEC",
+     "PROD",
+     "SALES",
+     "SUP",
+     "LEG"
+    ],
+    "job_positions": [
+     "poste",
+     "job title",
+     "position",
+     "job family",
+     "grade",
+     "is manager",
+     "titre du poste",
+     "famille métier",
+     "niveau",
+     "seniority level",
+     "job role",
+     "fonction",
+     "poste senior",
+     "poste junior"
+    ],
+    "salary_grid": [
+     "grille salariale",
+     "salary band",
+     "grade min salary",
+     "grade max salary",
+     "salary range",
+     "gross annual",
+     "pay scale",
+     "salary bracket",
+     "status label",
+     "min salaire",
+     "max salaire",
+     "salary band label"
+    ],
+    "employees": [
+     "employé",
+     "employee id",
+     "code employé",
+     "nom",
+     "prénom",
+     "work email",
+     "gender",
+     "birth date",
+     "hire date",
+     "termination date",
+     "contract type",
+     "department",
+     "position",
+     "site",
+     "manager",
+     "work mode",
+     "FTE",
+     "status"
+    ],
+    "salaries": [
+     "historique salaire",
+     "salary id",
+     "effective date",
+     "base salary",
+     "bonus target %",
+     "change reason",
+     "salary change",
+     "current salary",
+     "last raise",
+     "pay bump",
+     "salary evolution",
+     "bonus cible"
+    ],
+    "leave_types": [
+     "type congé",
+     "leave type",
+     "code congé",
+     "label",
+     "paid",
+     "congé payé",
+     "congé non payé",
+     "RTT",
+     "CP",
+     "maternity leave",
+     "paternity leave",
+     "sick leave"
+    ],
+    "leave_requests": [
+     "demande congé",
+     "leave request",
+     "request id",
+     "start date",
+     "end date",
+     "working days",
+     "status",
+     "approver",
+     "created at",
+     "congé demandé",
+     "absence request",
+     "leave application"
+    ],
+    "leave_balances": [
+     "solde congés",
+     "leave balance",
+     "year",
+     "accrued days",
+     "taken days",
+     "carried over days",
+     "remaining days",
+     "CP balance",
+     "RTT balance",
+     "annual leave counter",
+     "leave entitlement"
+    ],
+    "trainings": [
+     "formation",
+     "training catalogue",
+     "training id",
+     "title",
+     "category",
+     "provider",
+     "duration hours",
+     "cost eur",
+     "mandatory",
+     "course",
+     "learning module",
+     "e‑learning"
+    ],
+    "training_enrollments": [
+     "inscription formation",
+     "training enrollment",
+     "enrollment id",
+     "session date",
+     "status",
+     "score",
+     "employee registration",
+     "course sign‑up",
+     "training attendance"
+    ],
+    "performance_reviews": [
+     "évaluation performance",
+     "performance review",
+     "review id",
+     "review year",
+     "reviewer",
+     "rating",
+     "objectives met %",
+     "comments",
+     "annual review",
+     "performance score"
+    ],
+    "job_postings": [
+     "offre d'emploi",
+     "job posting",
+     "posting id",
+     "open date",
+     "close date",
+     "status",
+     "headcount",
+     "recruitment requisition",
+     "vacancy",
+     "poste à pourvoir",
+     "job ad"
+    ],
+    "applications": [
+     "candidature",
+     "application",
+     "application id",
+     "candidate ref",
+     "source",
+     "stage",
+     "applied date",
+     "last update",
+     "candidate pipeline",
+     "recruitment application"
+    ],
+    "expense_caps": [
+     "plafond frais",
+     "expense cap",
+     "item",
+     "location",
+     "amount",
+     "currency",
+     "condition",
+     "source id",
+     "locator",
+     "max reimbursement",
+     "travel expense limit"
+    ],
+    "leave_entitlements": [
+     "droit congé",
+     "leave entitlement",
+     "event",
+     "days",
+     "unit",
+     "scope",
+     "condition",
+     "source id",
+     "locator",
+     "family event leave",
+     "seniority extra days"
+    ],
+    "telework_rules": [
+     "règle télétravail",
+     "telework rule",
+     "job family",
+     "family group",
+     "max days per week",
+     "remark",
+     "source id",
+     "locator",
+     "remote work limit",
+     "home office days"
+    ],
+    "mutuelle_rates": [
+     "taux mutuelle",
+     "mutuelle rate",
+     "formula",
+     "monthly total",
+     "employee share",
+     "employer share",
+     "currency",
+     "method",
+     "source id",
+     "locator",
+     "health insurance contribution"
+    ]
+   }
+  },
+  "at": "2026-12-19 18:49:20"
+ },
+ "entities_vote_2": {
+  "input_sha": "20a243a59161682e",
+  "output": {
+   "entities": {
+    "sites": [
+     "site",
+     "bureau",
+     "head office",
+     "agency",
+     "centre de service",
+     "site paris",
+     "site lyon",
+     "site tunis",
+     "site id",
+     "location",
+     "site name",
+     "city",
+     "country",
+     "site list",
+     "office"
+    ],
+    "departments": [
+     "département",
+     "service",
+     "division",
+     "DG",
+     "RH",
+     "FIN",
+     "ENG",
+     "DATA",
+     "SEC",
+     "PROD",
+     "SALES",
+     "SUP",
+     "LEG",
+     "cost center",
+     "department head",
+     "dept code",
+     "team"
+    ],
+    "job_positions": [
+     "poste",
+     "title",
+     "job title",
+     "job family",
+     "grade",
+     "manager role",
+     "position id",
+     "job level",
+     "fonction",
+     "role",
+     "seniority",
+     "position name",
+     "title french",
+     "title english"
+    ],
+    "salary_grid": [
+     "salary band",
+     "grade salary",
+     "min salary",
+     "max salary",
+     "salary range",
+     "salary grid",
+     "gross annual",
+     "pay scale",
+     "salary status",
+     "salary band label"
+    ],
+    "employees": [
+     "employé",
+     "salarié",
+     "staff",
+     "employee id",
+     "work email",
+     "department",
+     "position",
+     "site",
+     "manager",
+     "full name",
+     "gender",
+     "birth date",
+     "hire date",
+     "termination date",
+     "contract type",
+     "FTE",
+     "status",
+     "work mode"
+    ],
+    "salaries": [
+     "salaire",
+     "salary history",
+     "base salary",
+     "bonus target",
+     "salary change",
+     "effective date",
+     "salary id",
+     "payrise",
+     "salary increase",
+     "salary adjustment"
+    ],
+    "leave_types": [
+     "type de congé",
+     "leave type",
+     "paid leave",
+     "unpaid leave",
+     "CP",
+     "RTT",
+     "holiday",
+     "absence type",
+     "vacation",
+     "sick leave",
+     "maternity leave",
+     "paternity leave"
+    ],
+    "leave_requests": [
+     "demande de congé",
+     "leave request",
+     "absence request",
+     "start date",
+     "end date",
+     "working days",
+     "status",
+     "approver",
+     "request id",
+     "leave application",
+     "time off"
+    ],
+    "leave_balances": [
+     "solde congés",
+     "leave balance",
+     "accrued days",
+     "taken days",
+     "carried over",
+     "annual leave",
+     "balance year",
+     "leave entitlements",
+     "remaining days"
+    ],
+    "trainings": [
+     "formation",
+     "training",
+     "course",
+     "catalogue de formation",
+     "title",
+     "category",
+     "provider",
+     "duration",
+     "cost",
+     "mandatory training",
+     "training id"
+    ],
+    "training_enrollments": [
+     "inscription formation",
+     "training enrollment",
+     "session date",
+     "enrollment status",
+     "score",
+     "training id",
+     "employee id",
+     "enrollment id"
+    ],
+    "performance_reviews": [
+     "évaluation",
+     "performance review",
+     "annual review",
+     "rating",
+     "objectives met",
+     "review year",
+     "reviewer",
+     "comments",
+     "review id"
+    ],
+    "job_postings": [
+     "offre d'emploi",
+     "job posting",
+     "recruitment requisition",
+     "open date",
+     "close date",
+     "status",
+     "headcount",
+     "position",
+     "department",
+     "site"
+    ],
+    "applications": [
+     "candidature",
+     "application",
+     "candidate",
+     "source",
+     "stage",
+     "applied date",
+     "last update",
+     "application id",
+     "posting id"
+    ],
+    "expense_caps": [
+     "plafond frais",
+     "expense cap",
+     "city limit",
+     "amount",
+     "currency",
+     "condition",
+     "expense policy",
+     "reimbursement limit",
+     "expense item"
+    ],
+    "leave_entitlements": [
+     "droits congés",
+     "leave entitlement",
+     "family event",
+     "marriage",
+     "birth",
+     "death",
+     "seniority days",
+     "additional days",
+     "event days",
+     "entitlement scope"
+    ],
+    "telework_rules": [
+     "règle télétravail",
+     "telework rule",
+     "max days per week",
+     "job family",
+     "family group",
+     "remote work",
+     "teleworking limit"
+    ],
+    "mutuelle_rates": [
+     "taux mutuelle",
+     "mutuelle rate",
+     "monthly contribution",
+     "employee share",
+     "employer share",
+     "formula",
+     "health insurance",
+     "premium"
+    ]
+   }
+  },
+  "at": "2026-12-19 18:49:36"
+ },
+ "entities_vote_4": {
+  "input_sha": "20a243a59161682e",
+  "output": {
+   "entities": {
+    "sites": [
+     "site",
+     "site_id",
+     "bureau paris",
+     "agence lyon",
+     "centre tunisie",
+     "head office",
+     "agency",
+     "service centre",
+     "location",
+     "site name",
+     "city",
+     "country",
+     "site list",
+     "site directory"
+    ],
+    "departments": [
+     "département",
+     "department",
+     "dept",
+     "cost center",
+     "head of department",
+     "department code",
+     "DG",
+     "RH",
+     "FIN",
+     "ENG",
+     "DATA",
+     "SEC",
+     "PROD",
+     "SALES",
+     "SUP",
+     "LEG",
+     "department head",
+     "org unit",
+     "business unit"
+    ],
+    "job_positions": [
+     "poste",
+     "job title",
+     "position",
+     "job family",
+     "grade",
+     "is manager",
+     "managerial role",
+     "seniority level",
+     "titre de poste",
+     "fonction",
+     "role",
+     "position id",
+     "title",
+     "family"
+    ],
+    "salary_grid": [
+     "salary band",
+     "grade salary",
+     "salary range",
+     "min salary",
+     "max salary",
+     "gross annual",
+     "salary grid",
+     "salary banding",
+     "salary level",
+     "pay scale",
+     "salary status"
+    ],
+    "employees": [
+     "employé",
+     "employee",
+     "staff",
+     "work email",
+     "department",
+     "position",
+     "site",
+     "manager",
+     "employee_id",
+     "employee code",
+     "first name",
+     "last name",
+     "gender",
+     "birth date",
+     "hire date",
+     "termination date",
+     "contract type",
+     "FTE",
+     "status",
+     "work mode",
+     "directory"
+    ],
+    "salaries": [
+     "salary history",
+     "pay slip",
+     "base salary",
+     "bonus target",
+     "salary change",
+     "effective date",
+     "salary_id",
+     "salary record",
+     "salary increase",
+     "salary adjustment",
+     "pay raise"
+    ],
+    "leave_types": [
+     "type de congé",
+     "leave type",
+     "paid leave",
+     "unpaid leave",
+     "CP",
+     "RTT",
+     "holiday",
+     "vacation",
+     "sick leave",
+     "maternity",
+     "paternity",
+     "family leave"
+    ],
+    "leave_requests": [
+     "congé request",
+     "leave request",
+     "absence request",
+     "start date",
+     "end date",
+     "working days",
+     "status",
+     "approver",
+     "request_id",
+     "leave application",
+     "time off"
+    ],
+    "leave_balances": [
+     "solde congés",
+     "leave balance",
+     "accrued days",
+     "taken days",
+     "carried over",
+     "yearly leave",
+     "remaining days",
+     "leave counter",
+     "balance per year"
+    ],
+    "trainings": [
+     "formation",
+     "training",
+     "course",
+     "catalogue",
+     "title",
+     "category",
+     "provider",
+     "duration",
+     "cost",
+     "mandatory training",
+     "session"
+    ],
+    "training_enrollments": [
+     "inscription formation",
+     "training enrollment",
+     "session date",
+     "status",
+     "score",
+     "enrollment_id",
+     "employee training"
+    ],
+    "performance_reviews": [
+     "revue de performance",
+     "performance review",
+     "annual review",
+     "rating",
+     "objectives met",
+     "review year",
+     "reviewer",
+     "comments",
+     "confidential review"
+    ],
+    "job_postings": [
+     "offre d'emploi",
+     "job posting",
+     "recruitment requisition",
+     "title",
+     "department",
+     "position",
+     "site",
+     "open date",
+     "close date",
+     "status",
+     "headcount",
+     "posting_id"
+    ],
+    "applications": [
+     "candidature",
+     "application",
+     "candidate",
+     "source",
+     "stage",
+     "applied date",
+     "last update",
+     "application_id",
+     "recruitment pipeline"
+    ],
+    "expense_caps": [
+     "plafond frais",
+     "expense cap",
+     "city limit",
+     "meal allowance",
+     "hotel budget",
+     "taxi max",
+     "kilométrique",
+     "amount",
+     "currency",
+     "condition",
+     "location"
+    ],
+    "leave_entitlements": [
+     "droits congés",
+     "leave entitlement",
+     "family event",
+     "marriage",
+     "birth",
+     "death",
+     "seniority days",
+     "extra days",
+     "event days",
+     "scope",
+     "condition"
+    ],
+    "telework_rules": [
+     "règle télétravail",
+     "telework rule",
+     "max days per week",
+     "job family",
+     "family group",
+     "remote work limit",
+     "teleworking policy",
+     "telework days"
+    ],
+    "mutuelle_rates": [
+     "taux mutuelle",
+     "mutualité rate",
+     "monthly contribution",
+     "formula",
+     "employee share",
+     "employer share",
+     "currency",
+     "health insurance",
+     "monthly total"
+    ]
+   }
+  },
+  "at": "2026-12-19 18:50:08"
+ },
+ "entities_vote_3": {
+  "input_sha": "20a243a59161682e",
+  "output": {
+   "entities": {
+    "sites": [
+     "site",
+     "bureau paris",
+     "agence lyon",
+     "centre tunis",
+     "head office",
+     "office location",
+     "site id",
+     "city",
+     "country",
+     "worksite",
+     "localisation",
+     "site de travail",
+     "site code"
+    ],
+    "departments": [
+     "département",
+     "service",
+     "division",
+     "DG",
+     "RH",
+     "FIN",
+     "ENG",
+     "DATA",
+     "SEC",
+     "PROD",
+     "SALES",
+     "SUP",
+     "LEG",
+     "cost center",
+     "department head",
+     "chef de service"
+    ],
+    "job_positions": [
+     "poste",
+     "title",
+     "job title",
+     "job family",
+     "grade",
+     "is manager",
+     "fonction",
+     "poste senior",
+     "poste junior",
+     "position id",
+     "titre du poste",
+     "famille de poste"
+    ],
+    "salary_grid": [
+     "grille salariale",
+     "salary band",
+     "grade",
+     "min salary",
+     "max salary",
+     "plafond salaire",
+     "plafond",
+     "salary range",
+     "gross annual",
+     "status label",
+     "échelle de salaire"
+    ],
+    "employees": [
+     "employé",
+     "salarié",
+     "employee id",
+     "matricule",
+     "nom",
+     "prénom",
+     "work email",
+     "département",
+     "poste",
+     "site",
+     "manager",
+     "type de contrat",
+     "date d'embauche",
+     "date de départ",
+     "FTE",
+     "status"
+    ],
+    "salaries": [
+     "historique salaire",
+     "salary change",
+     "effective date",
+     "base salary",
+     "bonus target",
+     "bonus %",
+     "change reason",
+     "augmentation",
+     "révision salaire",
+     "salary id",
+     "salaire brut"
+    ],
+    "leave_types": [
+     "type de congé",
+     "leave type",
+     "paid leave",
+     "unpaid leave",
+     "CP",
+     "RTT",
+     "label",
+     "code",
+     "congé payé",
+     "congé non payé"
+    ],
+    "leave_requests": [
+     "demande de congé",
+     "leave request",
+     "start date",
+     "end date",
+     "working days",
+     "status",
+     "approver",
+     "created at",
+     "request id",
+     "demande d'absence"
+    ],
+    "leave_balances": [
+     "solde congés",
+     "leave balance",
+     "accrued days",
+     "taken days",
+     "carried over",
+     "year",
+     "leave type",
+     "remaining days",
+     "balance annuel"
+    ],
+    "trainings": [
+     "formation",
+     "training catalogue",
+     "title",
+     "category",
+     "provider",
+     "duration hours",
+     "cost eur",
+     "mandatory",
+     "session",
+     "formation interne"
+    ],
+    "training_enrollments": [
+     "inscription formation",
+     "training enrollment",
+     "enrollment id",
+     "session date",
+     "status",
+     "score",
+     "employee id",
+     "training id",
+     "participation"
+    ],
+    "performance_reviews": [
+     "revue performance",
+     "performance review",
+     "review year",
+     "rating",
+     "objectives met %",
+     "comments",
+     "reviewer",
+     "review id",
+     "évaluation annuelle"
+    ],
+    "job_postings": [
+     "offre d'emploi",
+     "job posting",
+     "requisition",
+     "title",
+     "department",
+     "position",
+     "site",
+     "open date",
+     "close date",
+     "status",
+     "headcount",
+     "poste à pourvoir"
+    ],
+    "applications": [
+     "candidature",
+     "application",
+     "candidate ref",
+     "source",
+     "stage",
+     "applied date",
+     "last update",
+     "application id",
+     "profil candidat"
+    ],
+    "expense_caps": [
+     "plafond frais",
+     "expense cap",
+     "location",
+     "amount",
+     "currency",
+     "condition",
+     "city cap",
+     "repas",
+     "hôtel",
+     "taxi",
+     "kilométrique"
+    ],
+    "leave_entitlements": [
+     "droits congés",
+     "leave entitlement",
+     "event",
+     "days",
+     "unit",
+     "scope",
+     "family event",
+     "marriage",
+     "birth",
+     "death",
+     "seniority bonus"
+    ],
+    "telework_rules": [
+     "règle télétravail",
+     "telework rule",
+     "job family",
+     "max days per week",
+     "family group",
+     "remarque",
+     "policy telework",
+     "jours télétravail max",
+     "télétravail hebdo"
+    ],
+    "mutuelle_rates": [
+     "cotisation mutuelle",
+     "mutuelle rate",
+     "formula",
+     "monthly total",
+     "employee share",
+     "employer share",
+     "currency",
+     "health insurance",
+     "plan duo",
+     "plan famille",
+     "part salarié"
+    ]
+   }
+  },
+  "at": "2026-12-19 18:52:33"
+ },
+ "examples_b3_0": {
+  "input_sha": "96f01cb0e749bc56",
+  "output": {
+   "examples": {
+    "EX01": {
+     "normalized_question": "Combien de salariés actifs compte l'entreprise ?",
+     "entities": [
+      "salarié",
+      "entreprise"
+     ],
+     "main_clause": "nombre de salariés actifs",
+     "details": "filtre : termination_date IS NULL (salariés actifs) ; aucune agrégation supplémentaire",
+     "paraphrases": [
+      "Quel est le nombre de salariés actifs dans l'entreprise ?",
+      "On a combien de collègues actifs ?",
+      "How many active employees does the company have?",
+      "What's the count of active staff?"
+     ]
+    },
+    "EX02": {
+     "normalized_question": "Quel est l'effectif actif par département ?",
+     "entities": [
+      "effectif",
+      "département"
+     ],
+     "main_clause": "effectif actif par département",
+     "details": "filtre : termination_date IS NULL ; regroupement : GROUP BY department_name ; tri : ORDER BY headcount DESC",
+     "paraphrases": [
+      "Quel est le nombre de salariés actifs dans chaque département ?",
+      "Combien de collègues actifs y a-t-il par service ?",
+      "What is the active headcount per department?",
+      "How many active employees do we have in each dept?"
+     ]
+    },
+    "EX03": {
+     "normalized_question": "Combien d'ETP (équivalents temps plein) sont présents à <VILLE> ?",
+     "entities": [
+      "fte",
+      "ville"
+     ],
+     "main_clause": "nombre d'ETP",
+     "details": "filtre : termination_date IS NULL et city = <VILLE> ; agrégation : SUM(fte)",
+     "paraphrases": [
+      "Quel est le nombre d'ETP à Lyon ?",
+      "On a combien d'ETP à Lyon ?",
+      "How many full-time equivalents are there in Lyon?",
+      "What's the FTE count in Lyon?"
+     ]
+    }
+   }
+  },
+  "at": "2026-12-19 18:54:36"
+ },
+ "examples_b3_3": {
+  "input_sha": "aa91f94e472415a3",
+  "output": {
+   "examples": {
+    "EX04": {
+     "normalized_question": "Quel est le salaire moyen actuel par grade ?",
+     "entities": [
+      "grade",
+      "salaire",
+      "employé"
+     ],
+     "main_clause": "salaire moyen actuel par grade",
+     "details": "filtre sur salariés actifs (termination_date IS NULL) et contrat CDI/CDD, salaire actuel calculé à la date de référence 2026-12-01, agrégation AVG du base_salary, groupement par grade, tri ascendant par grade",
+     "paraphrases": [
+      "Quel est le salaire moyen actuel pour chaque grade ?",
+      "C’est quoi le salaire moyen des grades maintenant ?",
+      "What is the current average salary by grade?",
+      "What's the average pay per grade right now?"
+     ]
+    },
+    "EX05": {
+     "normalized_question": "Liste des salariés de l'équipe de <NOM_PERSONNE>.",
+     "entities": [
+      "salarié",
+      "équipe",
+      "personne"
+     ],
+     "main_clause": "liste des salariés actifs de l'équipe",
+     "details": "recherche du manager dont le prénom et le nom correspondent à Emma Ouali, sélection des employés dont manager_id = manager.employee_id et termination_date IS NULL (salariés actifs)",
+     "paraphrases": [
+      "Veuillez fournir la liste des salariés appartenant à l'équipe d'Emma Ouali.",
+      "Donne-moi les noms des gens qui bossent sous Emma Ouali.",
+      "List the employees who are in Emma Ouali's team.",
+      "Show me who works for Emma Ouali."
+     ]
+    },
+    "EX06": {
+     "normalized_question": "Combien de demandes de congés ont été refusées en <ANNEE> ?",
+     "entities": [
+      "congé",
+      "demande",
+      "année"
+     ],
+     "main_clause": "nombre de demandes de congés refusées",
+     "details": "filtre sur status='rejected' et start_date entre '2025-01-01' et '2025-12-31' (année 2025)",
+     "paraphrases": [
+      "Quel est le nombre de demandes de congés rejetées pour l'année 2025 ?",
+      "Combien de congés ont été refusés en 2025 ?",
+      "How many leave requests were rejected in 2025?",
+      "How many leave requests got turned down in 2025?"
+     ]
+    }
+   }
+  },
+  "at": "2026-12-19 18:54:38"
+ },
+ "examples_b3_6": {
+  "input_sha": "ec19048deb943eb2",
+  "output": {
+   "examples": {
+    "EX07": {
+     "normalized_question": "Nombre de jours d'arrêt maladie par site pour l'année <ANNEE>",
+     "entities": [
+      "site",
+      "annee",
+      "maladie"
+     ],
+     "main_clause": "nombre de jours d'arrêt maladie",
+     "details": "filtre leave_type_code='MAL' et status='approved', dates entre '2026-01-01' et '2026-12-31' (R10), regroupement par site, somme des working_days",
+     "paraphrases": [
+      "Quel est le total des jours d'arrêt maladie par site pour l'année 2026 ?",
+      "Combien de jours de maladie on a par site en 2026 ?",
+      "What is the total number of sick leave days per site for 2026?",
+      "How many sick days did each site have in 2026?"
+     ]
+    },
+    "EX08": {
+     "normalized_question": "Solde de RTT restant pour l'année <ANNEE> du salarié <CODE_SALARIE>",
+     "entities": [
+      "rtt",
+      "annee",
+      "code_salarie"
+     ],
+     "main_clause": "solde de RTT restant",
+     "details": "jointure employees‑leave_balances, filtre employee_code='MNT-0043', year=2026, leave_type_code='RTT', calcul accrued_days+carried_over_days‑taken_days",
+     "paraphrases": [
+      "Quel est le solde de RTT restant en 2026 pour le salarié portant le code MNT-0043 ?",
+      "Combien de RTT il me reste en 2026, MNT-0043 ?",
+      "What is the remaining RTT balance for employee MNT-0043 in 2026?",
+      "How many RTT days does MNT-0043 have left in 2026?"
+     ]
+    },
+    "EX09": {
+     "normalized_question": "Liste des formations obligatoires",
+     "entities": [
+      "formation",
+      "obligatoire"
+     ],
+     "main_clause": "formations obligatoires",
+     "details": "sélection des colonnes title et duration_hours où mandatory=1",
+     "paraphrases": [
+      "Pouvez-vous me fournir la liste des formations obligatoires ?",
+      "Quelles formations sont obligatoires ?",
+      "Which mandatory trainings are available?",
+      "What mandatory courses exist?"
+     ]
+    }
+   }
+  },
+  "at": "2026-12-19 18:54:41"
+ },
+ "examples_b3_9": {
+  "input_sha": "03ae7849d4ad62fc",
+  "output": {
+   "examples": {
+    "EX10": {
+     "normalized_question": "nombre d'inscrits par formation pour l'année <ANNEE>",
+     "entities": [
+      "formation",
+      "inscription",
+      "année"
+     ],
+     "main_clause": "nombre d'inscrits par formation",
+     "details": "filtre sur session_date entre '2026-01-01' et '2026-12-31', statut d'inscription différent de 'cancelled', agrégation COUNT(*) par titre de formation, tri décroissant du nombre d'inscrits",
+     "paraphrases": [
+      "Quel est le nombre d'inscrits pour chaque formation en 2026 ?",
+      "Combien de gens se sont inscrits aux formations cette année ?",
+      "What is the number of enrollments per training for the year 2026?",
+      "How many people signed up for each course in 2026?"
+     ]
+    },
+    "EX11": {
+     "normalized_question": "note moyenne des entretiens annuels pour l'année <ANNEE> par département",
+     "entities": [
+      "entretien annuel",
+      "note",
+      "département",
+      "année"
+     ],
+     "main_clause": "note moyenne des entretiens annuels",
+     "details": "filtre sur review_year = 2024, agrégation AVG(r.rating) arrondie à 2 décimales, groupement par nom de département",
+     "paraphrases": [
+      "Quelle est la moyenne des notes des entretiens annuels de 2024 par département ?",
+      "C’est quoi la note moyenne des entretiens de 2024 selon les services ?",
+      "What is the average rating of the 2024 annual performance reviews by department?",
+      "How do the 2024 review scores average out across departments?"
+     ]
+    },
+    "EX12": {
+     "normalized_question": "nombre de postes pourvus pour l'année <ANNEE>",
+     "entities": [
+      "poste",
+      "pourvu",
+      "année"
+     ],
+     "main_clause": "nombre de postes pourvus",
+     "details": "filtre sur status = 'filled' et close_date entre '2025-01-01' et '2025-12-31'",
+     "paraphrases": [
+      "Quel est le nombre de postes pourvus en 2025 ?",
+      "Combien de jobs ont été remplis l'année dernière ?",
+      "How many positions were filled in 2025?",
+      "How many jobs got filled in 2025?"
+     ]
+    }
+   }
+  },
+  "at": "2026-12-19 18:54:48"
+ },
+ "examples_b3_12": {
+  "input_sha": "d41e50b84601ec6d",
+  "output": {
+   "examples": {
+    "EX13": {
+     "normalized_question": "nombre de candidatures par étape pour le poste <ID_POSTE>",
+     "entities": [
+      "poste"
+     ],
+     "main_clause": "nombre de candidatures par étape",
+     "details": "filtre sur posting_id = <ID_POSTE>, regroupement par stage, comptage des lignes",
+     "paraphrases": [
+      "Combien de candidatures y a‑t‑il à chaque étape pour le poste 3 ?",
+      "C’est quoi le nombre de candidatures par étape pour le poste 3 ?",
+      "How many applications are there at each stage for posting 3?",
+      "What's the count of applications per stage for posting 3?"
+     ]
+    },
+    "EX14": {
+     "normalized_question": "liste des responsables de département",
+     "entities": [
+      "departement"
+     ],
+     "main_clause": "liste des responsables de département",
+     "details": "jointure entre departments et employees sur head_employee_id, retourne le nom du département et le nom du responsable",
+     "paraphrases": [
+      "Pouvez‑vous me fournir la liste des chefs de département ?",
+      "C’est qui les boss des départements ?",
+      "Who are the department heads?",
+      "Who runs each department?"
+     ]
+    },
+    "EX15": {
+     "normalized_question": "départs par motif pour l'année <ANNEE>",
+     "entities": [
+      "motif",
+      "annee"
+     ],
+     "main_clause": "nombre de départs par motif",
+     "details": "filtre sur termination_date entre '2024-01-01' et '2024-12-31', regroupement par termination_reason, comptage",
+     "paraphrases": [
+      "Quel est le nombre de départs par motif en 2024 ?",
+      "C’est quoi les départs par motif pour 2024 ?",
+      "What is the number of departures by reason in 2024?",
+      "What's the count of exits by reason for 2024?"
+     ]
+    }
+   }
+  },
+  "at": "2026-12-19 18:55:03"
+ },
+ "examples_b3_15": {
+  "input_sha": "0f775d026ea29d44",
+  "output": {
+   "examples": {
+    "EX16": {
+     "normalized_question": "Quel est l'effectif au <DATE> ?",
+     "entities": [
+      "date"
+     ],
+     "main_clause": "nombre d'employés actifs",
+     "details": "Filtre selon la règle R2 : hire_date <= <DATE> AND (termination_date IS NULL OR termination_date > <DATE>). Aucun regroupement ni tri.",
+     "paraphrases": [
+      "Quel était l'effectif le 1er janvier 2025 ?",
+      "C’est quoi le nombre de salariés le 01/01/2025 ?",
+      "What was the headcount on January 1, 2025?",
+      "How many people were working on 1 Jan 2025?"
+     ]
+    },
+    "EX17": {
+     "normalized_question": "Quelle est la répartition des types de contrat des salariés actifs ?",
+     "entities": [
+      "contrat"
+     ],
+     "main_clause": "nombre de salariés par type de contrat",
+     "details": "Filtre selon la règle R1 (termination_date IS NULL). Groupement par contract_type avec COUNT.",
+     "paraphrases": [
+      "Quelle est la distribution des contrats parmi les salariés actifs ?",
+      "Comment les contrats sont répartis chez les actifs ?",
+      "What is the breakdown of contract types for active employees?",
+      "How are contracts split among current staff?"
+     ]
+    },
+    "EX18": {
+     "normalized_question": "Quel est l'historique des salaires pour le salarié ayant le code <CODE_SALARIE> ?",
+     "entities": [
+      "code_salarie"
+     ],
+     "main_clause": "liste des évolutions de salaire",
+     "details": "Jointure entre employees et salaries sur employee_id, filtre employee_code = <CODE_SALARIE>, tri par effective_date asc.",
+     "paraphrases": [
+      "Pouvez-vous me fournir l'historique salarial de l'employé MNT-0100 ?",
+      "Donne-moi les salaires passés de MNT-0100.",
+      "Please show the salary history for employee MNT-0100.",
+      "Show me MNT-0100's past salaries."
+     ]
+    }
+   }
+  },
+  "at": "2026-12-19 18:55:16"
+ }
+}

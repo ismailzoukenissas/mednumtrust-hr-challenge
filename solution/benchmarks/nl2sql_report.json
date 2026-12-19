@@ -1,0 +1,1994 @@
+{
+ "full": {
+  "generated_at": "2026-12-19 19:15:14",
+  "summary": {
+   "mode": "full",
+   "n": 14,
+   "execution_accuracy": 1.0,
+   "valid_sql_rate": 1.0,
+   "first_try_valid_rate": 1.0,
+   "self_correction": {
+    "needed": 0,
+    "succeeded": 0,
+    "success_rate": null
+   },
+   "status": {
+    "ok": 13,
+    "empty": 1
+   },
+   "levels": {
+    "L2": 4,
+    "L1": 8,
+    "L3": 2
+   },
+   "accuracy_by_level": {
+    "L1": 1.0,
+    "L2": 1.0,
+    "L3": 1.0
+   },
+   "retrieval_tables": {
+    "recall": 1.0,
+    "precision": 0.5814
+   },
+   "sql_tables_vs_gold": {
+    "recall": 1.0,
+    "precision": 0.9615
+   },
+   "latency_ms": {
+    "p50": 9561,
+    "p95": 22178,
+    "n_timed": 14
+   },
+   "llm_calls": 14
+  },
+  "items": [
+   {
+    "id": "SQL-001",
+    "subcategory": "count",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6563,
+    "examples": [
+     {
+      "id": 37,
+      "sim": 0.6563
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS headcount FROM employees WHERE termination_date IS NULL\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 9201,
+     "llm_ms": 739,
+     "exec_ms": 8,
+     "total_ms": 9953
+    }
+   },
+   {
+    "id": "SQL-002",
+    "subcategory": "group_by",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.7872,
+    "examples": [
+     {
+      "id": 38,
+      "sim": 0.7872
+     },
+     {
+      "id": 52,
+      "sim": 0.7615
+     },
+     {
+      "id": 37,
+      "sim": 0.7498
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "job_postings",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees",
+     "sites"
+    ],
+    "gold_tables": [
+     "employees",
+     "sites"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT s.name AS site_name, COUNT(*) AS active_headcount FROM employees e JOIN sites s ON s.site_id = e.site_id WHERE e.termination_date IS NULL GROUP BY s.name ORDER BY active_headcount DESC\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 81,
+     "llm_ms": 869,
+     "exec_ms": 6,
+     "total_ms": 957
+    }
+   },
+   {
+    "id": "SQL-003",
+    "subcategory": "aggregate",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.7039,
+    "examples": [
+     {
+      "id": 39,
+      "sim": 0.7039
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "expense_caps",
+     "sites"
+    ],
+    "sql_tables": [
+     "departments",
+     "employees"
+    ],
+    "gold_tables": [
+     "departments",
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT SUM(e.fte) AS etp FROM employees e JOIN departments d ON d.department_id = e.department_id WHERE e.termination_date IS NULL AND d.code = 'DATA'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 73,
+     "llm_ms": 1005,
+     "exec_ms": 16,
+     "total_ms": 1095
+    }
+   },
+   {
+    "id": "SQL-004",
+    "subcategory": "current_salary",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.8231,
+    "examples": [
+     {
+      "id": 40,
+      "sim": 0.8231
+     },
+     {
+      "id": 53,
+      "sim": 0.6005
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "salaries"
+    ],
+    "sql_tables": [
+     "employees",
+     "job_positions",
+     "salaries"
+    ],
+    "gold_tables": [
+     "employees",
+     "job_positions",
+     "salaries"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH cur AS (\n  SELECT s.employee_id, s.base_salary\n  FROM salaries s\n  WHERE s.effective_date = (\n    SELECT MAX(s2.effective_date)\n    FROM salaries s2\n    WHERE s2.employee_id = s.employee_id\n      AND s2.effective_date <= DATE '2026-12-01'\n  )\n)\nSELECT ROUND(AVG(cur.base_salary), 0) AS moyenne_salaire_base_cadres\nFROM cur\nJOIN employees e ON e.employee_id = cur.employee_id\nJOIN job_positions p ON p.position_id = e.position_id\nWHERE e.termination_date IS NULL\n  AND e.contract_type IN ('CDI','CDD')\n  AND p.grade IN ('G5','G6','G7','G8')\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 217,
+     "llm_ms": 1361,
+     "exec_ms": 23,
+     "total_ms": 1605
+    }
+   },
+   {
+    "id": "SQL-005",
+    "subcategory": "filter",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.7448,
+    "examples": [
+     {
+      "id": 42,
+      "sim": 0.7448
+     },
+     {
+      "id": 48,
+      "sim": 0.6292
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS pending_requests FROM leave_requests WHERE status = 'pending'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 75,
+     "llm_ms": 979,
+     "exec_ms": 15,
+     "total_ms": 1069
+    }
+   },
+   {
+    "id": "SQL-006",
+    "subcategory": "join_topk",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6923,
+    "examples": [
+     {
+      "id": 43,
+      "sim": 0.6923
+     },
+     {
+      "id": 42,
+      "sim": 0.6739
+     },
+     {
+      "id": 48,
+      "sim": 0.5988
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "leave_requests",
+     "sites"
+    ],
+    "sql_tables": [
+     "departments",
+     "employees",
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "departments",
+     "employees",
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT d.name AS department, SUM(l.working_days) AS sick_days FROM leave_requests l JOIN employees e ON e.employee_id = l.employee_id JOIN departments d ON d.department_id = e.department_id WHERE l.leave_type_code = 'MAL' AND l.status = 'approved' AND l.start_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31' GROUP BY d.name ORDER BY sick_days DESC LIMIT 3",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 118,
+     "llm_ms": 22053,
+     "exec_ms": 6,
+     "total_ms": 22178
+    }
+   },
+   {
+    "id": "SQL-007",
+    "subcategory": "business_rule",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.7186,
+    "examples": [
+     {
+      "id": 48,
+      "sim": 0.7186
+     },
+     {
+      "id": 52,
+      "sim": 0.6781
+     },
+     {
+      "id": 42,
+      "sim": 0.6502
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_postings",
+     "mutuelle_rates",
+     "sites",
+     "training_enrollments"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT ROUND( (departures::numeric / headcount) * 100, 2) AS turnover_rate_percent FROM ( SELECT COUNT(*) AS departures FROM employees WHERE termination_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31' ) d CROSS JOIN LATERAL ( SELECT COUNT(*) AS headcount FROM employees WHERE hire_date <= DATE '2025-01-01' AND (termination_date IS NULL OR termination_date > DATE '2025-01-01') ) h\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 91,
+     "llm_ms": 14966,
+     "exec_ms": 16,
+     "total_ms": 15076
+    }
+   },
+   {
+    "id": "SQL-008",
+    "subcategory": "self_scope",
+    "role": "employee",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.7689,
+    "examples": [
+     {
+      "id": 43,
+      "sim": 0.7689
+     },
+     {
+      "id": 44,
+      "sim": 0.6775
+     },
+     {
+      "id": 42,
+      "sim": 0.6485
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "leave_balances",
+     "leave_requests",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees",
+     "leave_balances"
+    ],
+    "gold_tables": [
+     "leave_balances"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT (b.accrued_days + b.carried_over_days - b.taken_days) AS remaining_leave\nFROM leave_balances b\nJOIN employees e ON e.employee_id = b.employee_id\nWHERE e.employee_id = (SELECT employee_id FROM whoami)\n  AND b.year = 2026\n  AND b.leave_type_code = 'CP'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 89,
+     "llm_ms": 15901,
+     "exec_ms": 12,
+     "total_ms": 16004
+    }
+   },
+   {
+    "id": "SQL-009",
+    "subcategory": "self_scope",
+    "role": "employee",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.562,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT m.first_name AS manager_first_name, m.last_name AS manager_last_name FROM employees e JOIN employees m ON m.employee_id = e.manager_id WHERE e.employee_id = (SELECT employee_id FROM whoami)\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 58,
+     "llm_ms": 7983,
+     "exec_ms": 8,
+     "total_ms": 8051
+    }
+   },
+   {
+    "id": "SQL-010",
+    "subcategory": "team_scope",
+    "role": "manager",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.5901,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "employees",
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "employees",
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH my_team AS (\n    SELECT e.employee_id, e.first_name, e.last_name\n    FROM employees e\n    WHERE e.manager_id = (SELECT employee_id FROM whoami)\n      AND e.termination_date IS NULL\n), team_leaves AS (\n    SELECT lr.employee_id,\n           lr.leave_type_code,\n           lr.start_date,\n           lr.end_date,\n           lr.status\n    FROM leave_requests lr\n    JOIN my_team t ON t.employee_id = lr.employee_id\n    WHERE lr.status IN ('approved', 'pending')\n      AND lr.start_date <= DATE '2026-12-31'\n      AND lr.end_date   >= DATE '2026-12-01'\n)\nSELECT DISTINCT t.first_name AS \"Prénom\",\n                t.last_name  AS \"Nom\",\n                lt.leave_type_code AS \"Type_congé\",\n                lt.start_date AS \"Début\",\n                lt.end_date   AS \"Fin\",\n                lt.status     AS \"Statut\"\nFROM my_team t\nJOIN team_leaves lt ON lt.employee_id = t.employee_id\nORDER BY t.last_name, t.first_name\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 80,
+     "llm_ms": 12911,
+     "exec_ms": 16,
+     "total_ms": 13014
+    }
+   },
+   {
+    "id": "SQL-011",
+    "subcategory": "time_to_fill",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.8075,
+    "examples": [
+     {
+      "id": 48,
+      "sim": 0.8075
+     },
+     {
+      "id": 52,
+      "sim": 0.6483
+     },
+     {
+      "id": 42,
+      "sim": 0.6478
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "applications",
+     "job_postings"
+    ],
+    "sql_tables": [
+     "job_postings"
+    ],
+    "gold_tables": [
+     "job_postings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT ROUND(AVG(close_date - open_date)::numeric,2) AS average_time_to_fill_days FROM job_postings WHERE status = 'filled' AND close_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 152,
+     "llm_ms": 11781,
+     "exec_ms": 4,
+     "total_ms": 11938
+    }
+   },
+   {
+    "id": "SQL-012",
+    "subcategory": "empty_result",
+    "role": "hr_admin",
+    "status": "empty",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6258,
+    "examples": [
+     {
+      "id": 40,
+      "sim": 0.6258
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "sql_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "gold_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH cur_salary AS (\n    SELECT s.employee_id,\n           s.base_salary,\n           s.effective_date\n    FROM salaries s\n    WHERE s.effective_date = (\n        SELECT MAX(s2.effective_date)\n        FROM salaries s2\n        WHERE s2.employee_id = s.employee_id\n          AND s2.effective_date <= DATE '2026-12-01'\n    )\n), employee_info AS (\n    SELECT e.employee_id,\n           e.employee_code,\n           e.first_name,\n           e.last_name,\n           e.contract_type,\n           e.termination_date,\n           p.grade,\n           sg.min_salary\n    FROM employees e\n    JOIN job_positions p ON p.position_id = e.position_id\n    JOIN salary_grid sg ON sg.grade = p.grade\n    WHERE e.contract_type IN ('CDI','CDD')\n      AND e.termination_date IS NULL\n)\nSELECT ei.first_name AS \"first_name\",\n       ei.last_name AS \"last_name\",\n       ei.employee_code AS \"employee_code\",\n       ei.grade AS \"grade\",\n       cs.base_salary AS \"current_base_salary\",\n       ei.min_salary AS \"grade_min_salary\"\nFROM employee_info ei\nJOIN cur_salary cs ON cs.employee_id = ei.employee_id\nWHERE cs.base_salary < ei.min_salary\nORDER BY ei.last_name, ei.first_name\nLIMIT 200",
+    "n_rows": 0,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 156,
+     "llm_ms": 9388,
+     "exec_ms": 13,
+     "total_ms": 9561
+    }
+   },
+   {
+    "id": "SQL-013",
+    "subcategory": "english",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.8148,
+    "examples": [
+     {
+      "id": 37,
+      "sim": 0.8148
+     },
+     {
+      "id": 38,
+      "sim": 0.7455
+     },
+     {
+      "id": 52,
+      "sim": 0.6727
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS remote_full_time_active_employees FROM employees WHERE termination_date IS NULL AND work_mode = 'remote'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 66,
+     "llm_ms": 3935,
+     "exec_ms": 15,
+     "total_ms": 4018
+    }
+   },
+   {
+    "id": "SQL-014",
+    "subcategory": "recruiting",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.8042,
+    "examples": [
+     {
+      "id": 38,
+      "sim": 0.8042
+     },
+     {
+      "id": 48,
+      "sim": 0.7214
+     },
+     {
+      "id": 40,
+      "sim": 0.6655
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "job_positions",
+     "job_postings"
+    ],
+    "sql_tables": [
+     "departments",
+     "job_postings"
+    ],
+    "gold_tables": [
+     "departments",
+     "job_postings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT d.name AS department, COUNT(*) AS open_positions FROM job_postings jp JOIN departments d ON d.department_id = jp.department_id WHERE jp.status = 'open' AND jp.open_date <= DATE '2026-12-01' AND (jp.close_date IS NULL OR jp.close_date > DATE '2026-12-01') GROUP BY d.name ORDER BY open_positions DESC\nLIMIT 200",
+    "n_rows": 5,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 152,
+     "llm_ms": 10918,
+     "exec_ms": 46,
+     "total_ms": 11121
+    }
+   }
+  ]
+ },
+ "docs_only": {
+  "generated_at": "2026-12-19 19:17:15",
+  "summary": {
+   "mode": "docs_only",
+   "n": 14,
+   "execution_accuracy": 0.7857,
+   "valid_sql_rate": 0.7857,
+   "first_try_valid_rate": 0.7857,
+   "self_correction": {
+    "needed": 0,
+    "succeeded": 0,
+    "success_rate": null
+   },
+   "status": {
+    "ok": 10,
+    "unanswerable": 3,
+    "empty": 1
+   },
+   "levels": {
+    "L3": 14
+   },
+   "accuracy_by_level": {
+    "L3": 0.7857
+   },
+   "retrieval_tables": {
+    "recall": 0.84,
+    "precision": 0.6
+   },
+   "sql_tables_vs_gold": {
+    "recall": 1.0,
+    "precision": 1.0
+   },
+   "latency_ms": {
+    "p50": 8153,
+    "p95": 15583,
+    "n_timed": 12
+   },
+   "llm_calls": 12
+  },
+  "items": [
+   {
+    "id": "SQL-001",
+    "subcategory": "count",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS active_employee_count FROM employees WHERE termination_date IS NULL\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 14276,
+     "llm_ms": 958,
+     "exec_ms": 23,
+     "total_ms": 15276
+    }
+   },
+   {
+    "id": "SQL-002",
+    "subcategory": "group_by",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "job_postings",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees",
+     "sites"
+    ],
+    "gold_tables": [
+     "employees",
+     "sites"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT s.name AS site_name,\n       COUNT(e.employee_id) AS effectif_actif\nFROM employees e\nJOIN sites s ON e.site_id = s.site_id\nWHERE e.termination_date IS NULL\nGROUP BY s.name\nORDER BY s.name\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 171,
+     "llm_ms": 620,
+     "exec_ms": 20,
+     "total_ms": 815
+    }
+   },
+   {
+    "id": "SQL-003",
+    "subcategory": "aggregate",
+    "role": "hr_admin",
+    "status": "unanswerable",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "applications",
+     "departments",
+     "expense_caps",
+     "job_postings"
+    ],
+    "sql_tables": [],
+    "gold_tables": [
+     "departments",
+     "employees"
+    ],
+    "scope": "full",
+    "message": "Les tables fournies ne contiennent pas de colonne fte ni d'information sur les salariés actifs, donc le calcul d'ETP n'est pas possible avec les données disponibles.",
+    "sql": null,
+    "n_rows": 0,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 189,
+     "llm_ms": 6737,
+     "exec_ms": 0,
+     "total_ms": 6927
+    }
+   },
+   {
+    "id": "SQL-004",
+    "subcategory": "current_salary",
+    "role": "hr_admin",
+    "status": "unanswerable",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "salaries"
+    ],
+    "sql_tables": [],
+    "gold_tables": [
+     "employees",
+     "job_positions",
+     "salaries"
+    ],
+    "scope": "full",
+    "message": "La table salary_grid nécessaire pour identifier les cadres n'est pas fournie, donc la requête ne peut pas être construite.",
+    "sql": null,
+    "n_rows": 0,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 181,
+     "llm_ms": 7066,
+     "exec_ms": 0,
+     "total_ms": 7246
+    }
+   },
+   {
+    "id": "SQL-005",
+    "subcategory": "filter",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS pending_requests FROM leave_requests WHERE status = 'pending'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 224,
+     "llm_ms": 7912,
+     "exec_ms": 16,
+     "total_ms": 8153
+    }
+   },
+   {
+    "id": "SQL-006",
+    "subcategory": "join_topk",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "leave_balances"
+    ],
+    "sql_tables": [
+     "departments",
+     "employees",
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "departments",
+     "employees",
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH sick_days AS (\n    SELECT e.department_id,\n           SUM(lr.working_days) AS total_sick_days\n    FROM leave_requests lr\n    JOIN employees e ON lr.employee_id = e.employee_id\n    WHERE lr.leave_type_code = 'MAL'\n      AND lr.status = 'approved'\n      AND DATE_PART('year', lr.start_date) = 2025\n    GROUP BY e.department_id\n), dept_rank AS (\n    SELECT d.name AS department_name,\n           sd.total_sick_days,\n           ROW_NUMBER() OVER (ORDER BY sd.total_sick_days DESC) AS rn\n    FROM sick_days sd\n    JOIN departments d ON sd.department_id = d.department_id\n)\nSELECT department_name AS \"Département\",\n       total_sick_days AS \"Jours d'arrêt maladie\"\nFROM dept_rank\nWHERE rn <= 3\nORDER BY total_sick_days DESC\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 162,
+     "llm_ms": 13038,
+     "exec_ms": 69,
+     "total_ms": 13277
+    }
+   },
+   {
+    "id": "SQL-007",
+    "subcategory": "business_rule",
+    "role": "hr_admin",
+    "status": "unanswerable",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "mutuelle_rates",
+     "training_enrollments"
+    ],
+    "sql_tables": [],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": "Les tables nécessaires pour calculer le turnover (effectif au 1er janvier et dates de départ) ne sont pas décrites dans le schéma fourni.",
+    "sql": null,
+    "n_rows": 0,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 208,
+     "llm_ms": 1039,
+     "exec_ms": 0,
+     "total_ms": 1247
+    }
+   },
+   {
+    "id": "SQL-008",
+    "subcategory": "self_scope",
+    "role": "employee",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "leave_balances"
+    ],
+    "sql_tables": [
+     "leave_balances"
+    ],
+    "gold_tables": [
+     "leave_balances"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT lb.employee_id AS \"Employee ID\",\n       (lb.accrued_days + COALESCE(lb.carried_over_days,0) - lb.taken_days) AS \"Remaining CP Days\"\nFROM leave_balances lb\nWHERE lb.employee_id = (SELECT employee_id FROM whoami)\n  AND lb.year = 2026\n  AND lb.leave_type_code = 'CP'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 266,
+     "llm_ms": 3628,
+     "exec_ms": 21,
+     "total_ms": 3919
+    }
+   },
+   {
+    "id": "SQL-009",
+    "subcategory": "self_scope",
+    "role": "employee",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT m.first_name AS manager_first_name, m.last_name AS manager_last_name FROM employees e JOIN employees m ON m.employee_id = e.manager_id WHERE e.employee_id = (SELECT employee_id FROM whoami)\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 0,
+    "timings": {
+     "retrieve_ms": 166,
+     "llm_ms": 0,
+     "exec_ms": 9,
+     "total_ms": 178
+    }
+   },
+   {
+    "id": "SQL-010",
+    "subcategory": "team_scope",
+    "role": "manager",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "employees",
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "employees",
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH my_team AS (\n    SELECT e.employee_id, e.first_name, e.last_name\n    FROM employees e\n    WHERE e.manager_id = (SELECT employee_id FROM whoami)\n      AND e.termination_date IS NULL\n), team_leaves AS (\n    SELECT lr.employee_id,\n           lr.leave_type_code,\n           lr.start_date,\n           lr.end_date,\n           lr.status\n    FROM leave_requests lr\n    JOIN my_team t ON t.employee_id = lr.employee_id\n    WHERE lr.status IN ('approved', 'pending')\n      AND lr.start_date <= DATE '2026-12-31'\n      AND lr.end_date   >= DATE '2026-12-01'\n)\nSELECT DISTINCT t.first_name AS \"Prénom\",\n                t.last_name  AS \"Nom\",\n                lt.leave_type_code AS \"Type_congé\",\n                lt.start_date AS \"Début\",\n                lt.end_date   AS \"Fin\",\n                lt.status     AS \"Statut\"\nFROM my_team t\nJOIN team_leaves lt ON lt.employee_id = t.employee_id\nORDER BY t.last_name, t.first_name\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 0,
+    "timings": {
+     "retrieve_ms": 166,
+     "llm_ms": 0,
+     "exec_ms": 8,
+     "total_ms": 180
+    }
+   },
+   {
+    "id": "SQL-011",
+    "subcategory": "time_to_fill",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "applications",
+     "job_postings"
+    ],
+    "sql_tables": [
+     "job_postings"
+    ],
+    "gold_tables": [
+     "job_postings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT ROUND(AVG(close_date - open_date)::numeric, 2) AS average_time_to_fill_days\nFROM job_postings\nWHERE status = 'filled'\n  AND close_date IS NOT NULL\n  AND open_date IS NOT NULL\n  AND EXTRACT(YEAR FROM close_date) = 2025\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 123,
+     "llm_ms": 10950,
+     "exec_ms": 16,
+     "total_ms": 11095
+    }
+   },
+   {
+    "id": "SQL-012",
+    "subcategory": "empty_result",
+    "role": "hr_admin",
+    "status": "empty",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "sql_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "gold_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH current_salaries AS (\n    SELECT s.employee_id,\n           s.base_salary,\n           s.effective_date\n    FROM salaries s\n    JOIN (\n        SELECT employee_id, MAX(effective_date) AS max_date\n        FROM salaries\n        WHERE effective_date <= DATE '2026-12-01'\n        GROUP BY employee_id\n    ) latest ON s.employee_id = latest.employee_id\n           AND s.effective_date = latest.max_date\n)\nSELECT e.employee_code AS \"Code salarié\",\n       e.first_name AS \"Prénom\",\n       e.last_name AS \"Nom\",\n       jp.grade AS \"Grade\",\n       cs.base_salary AS \"Salaire actuel\",\n       sg.min_salary AS \"Salaire minimum du grade\"\nFROM employees e\nJOIN current_salaries cs ON cs.employee_id = e.employee_id\nJOIN job_positions jp ON jp.position_id = e.position_id\nJOIN salary_grid sg ON sg.grade = jp.grade\nWHERE e.contract_type IN ('CDI','CDD')\n  AND cs.base_salary < sg.min_salary\nLIMIT 200",
+    "n_rows": 0,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 224,
+     "llm_ms": 13391,
+     "exec_ms": 23,
+     "total_ms": 13645
+    }
+   },
+   {
+    "id": "SQL-013",
+    "subcategory": "english",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS remote_fte_count FROM employees WHERE termination_date IS NULL AND work_mode = 'remote'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 142,
+     "llm_ms": 9698,
+     "exec_ms": 10,
+     "total_ms": 9851
+    }
+   },
+   {
+    "id": "SQL-014",
+    "subcategory": "recruiting",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.0,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "job_positions",
+     "job_postings"
+    ],
+    "sql_tables": [
+     "departments",
+     "job_postings"
+    ],
+    "gold_tables": [
+     "departments",
+     "job_postings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT d.name AS department_name,\n       COUNT(*) AS open_positions_count\nFROM job_postings jp\nJOIN departments d ON jp.department_id = d.department_id\nWHERE jp.status = 'open'\nGROUP BY d.name\nORDER BY d.name\nLIMIT 200",
+    "n_rows": 5,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 170,
+     "llm_ms": 15357,
+     "exec_ms": 54,
+     "total_ms": 15583
+    }
+   }
+  ]
+ },
+ "loo": {
+  "generated_at": "2026-12-19 19:19:27",
+  "summary": {
+   "mode": "loo",
+   "n": 18,
+   "execution_accuracy": 0.6111,
+   "valid_sql_rate": 1.0,
+   "first_try_valid_rate": 1.0,
+   "self_correction": {
+    "needed": 0,
+    "succeeded": 0,
+    "success_rate": null
+   },
+   "status": {
+    "ok": 18
+   },
+   "levels": {
+    "L1": 2,
+    "L3": 9,
+    "L2": 7
+   },
+   "accuracy_by_level": {
+    "L1": 1.0,
+    "L2": 0.7143,
+    "L3": 0.4444
+   },
+   "retrieval_tables": {
+    "recall": 1.0,
+    "precision": 0.6
+   },
+   "sql_tables_vs_gold": {
+    "recall": 1.0,
+    "precision": 1.0
+   },
+   "latency_ms": {
+    "p50": 6079,
+    "p95": 17646,
+    "n_timed": 18
+   },
+   "llm_calls": 18
+  },
+  "items": [
+   {
+    "id": "EX37",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.7687,
+    "examples": [
+     {
+      "id": 38,
+      "sim": 0.7687
+     },
+     {
+      "id": 52,
+      "sim": 0.7574
+     },
+     {
+      "id": 53,
+      "sim": 0.7274
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS nombre_salaries_actifs FROM employees WHERE termination_date IS NULL\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 17055,
+     "llm_ms": 573,
+     "exec_ms": 17,
+     "total_ms": 17646
+    }
+   },
+   {
+    "id": "EX38",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.5861,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees"
+    ],
+    "sql_tables": [
+     "departments",
+     "employees"
+    ],
+    "gold_tables": [
+     "departments",
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT d.name AS department_name,\n       COUNT(e.employee_id) AS active_employee_count\nFROM departments d\nLEFT JOIN employees e ON e.department_id = d.department_id\nWHERE e.termination_date IS NULL\nGROUP BY d.name\nORDER BY d.name\nLIMIT 200",
+    "n_rows": 10,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 156,
+     "llm_ms": 660,
+     "exec_ms": 43,
+     "total_ms": 862
+    }
+   },
+   {
+    "id": "EX39",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.5386,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "leave_balances",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees",
+     "sites"
+    ],
+    "gold_tables": [
+     "employees",
+     "sites"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT SUM(e.fte) AS total_fte FROM employees e JOIN sites s ON e.site_id = s.site_id WHERE s.city = 'Lyon' AND e.termination_date IS NULL\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 176,
+     "llm_ms": 895,
+     "exec_ms": 16,
+     "total_ms": 1090
+    }
+   },
+   {
+    "id": "EX40",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L2",
+    "best_sim": 0.6003,
+    "examples": [
+     {
+      "id": 53,
+      "sim": 0.6003
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "salaries",
+     "salary_grid"
+    ],
+    "sql_tables": [
+     "employees",
+     "job_positions",
+     "salaries"
+    ],
+    "gold_tables": [
+     "employees",
+     "job_positions",
+     "salaries"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH latest_salary AS (\n  SELECT s.employee_id, s.base_salary\n  FROM salaries s\n  JOIN (\n    SELECT employee_id, MAX(effective_date) AS max_date\n    FROM salaries\n    WHERE effective_date <= DATE '2026-12-01'\n    GROUP BY employee_id\n  ) ms ON s.employee_id = ms.employee_id AND s.effective_date = ms.max_date\n)\nSELECT jp.grade AS grade,\n       ROUND(AVG(ls.base_salary)::numeric, 2) AS salaire_moyen\nFROM employees e\nJOIN latest_salary ls ON e.employee_id = ls.employee_id\nJOIN job_positions jp ON e.position_id = jp.position_id\nWHERE e.contract_type IN ('CDI', 'CDD')\nGROUP BY jp.grade\nORDER BY jp.grade\nLIMIT 200",
+    "n_rows": 7,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 313,
+     "llm_ms": 1216,
+     "exec_ms": 11,
+     "total_ms": 1548
+    }
+   },
+   {
+    "id": "EX41",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.4637,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT e.first_name AS first_name,\n       e.last_name  AS last_name\nFROM   employees e\nJOIN   employees m ON e.manager_id = m.employee_id\nWHERE  m.first_name = 'Emma' AND m.last_name = 'Ouali'\nLIMIT 200",
+    "n_rows": 11,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 89,
+     "llm_ms": 4755,
+     "exec_ms": 22,
+     "total_ms": 4869
+    }
+   },
+   {
+    "id": "EX42",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L2",
+    "best_sim": 0.7165,
+    "examples": [
+     {
+      "id": 48,
+      "sim": 0.7165
+     },
+     {
+      "id": 52,
+      "sim": 0.6658
+     },
+     {
+      "id": 43,
+      "sim": 0.6087
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "job_postings",
+     "leave_balances",
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "leave_requests"
+    ],
+    "gold_tables": [
+     "leave_requests"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS rejected_leave_requests_2025 FROM leave_requests WHERE status = 'rejected' AND created_at BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 173,
+     "llm_ms": 15104,
+     "exec_ms": 16,
+     "total_ms": 15297
+    }
+   },
+   {
+    "id": "EX43",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.5729,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "leave_balances",
+     "leave_requests",
+     "sites"
+    ],
+    "sql_tables": [
+     "employees",
+     "leave_requests",
+     "sites"
+    ],
+    "gold_tables": [
+     "employees",
+     "leave_requests",
+     "sites"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH active_emps AS (\n    SELECT e.employee_id, e.site_id\n    FROM employees e\n    WHERE e.termination_date IS NULL\n), sick_leaves AS (\n    SELECT lr.employee_id, lr.working_days\n    FROM leave_requests lr\n    WHERE lr.leave_type_code = 'MAL'\n      AND lr.status = 'approved'\n      AND lr.start_date >= DATE '2026-01-01'\n      AND lr.start_date <= DATE '2026-12-31'\n)\nSELECT s.name AS site,\n       COALESCE(SUM(sl.working_days),0) AS sick_days\nFROM sites s\nLEFT JOIN active_emps ae ON ae.site_id = s.site_id\nLEFT JOIN sick_leaves sl ON sl.employee_id = ae.employee_id\nGROUP BY s.name\nORDER BY s.name\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 241,
+     "llm_ms": 9570,
+     "exec_ms": 14,
+     "total_ms": 9838
+    }
+   },
+   {
+    "id": "EX44",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6022,
+    "examples": [
+     {
+      "id": 54,
+      "sim": 0.6022
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "leave_balances",
+     "salaries"
+    ],
+    "sql_tables": [
+     "employees",
+     "leave_balances"
+    ],
+    "gold_tables": [
+     "employees",
+     "leave_balances"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT e.first_name AS first_name,\n       e.last_name AS last_name,\n       lb.year AS year,\n       lb.leave_type_code AS leave_type,\n       (lb.accrued_days + COALESCE(lb.carried_over_days,0) - lb.taken_days) AS remaining_rtt\nFROM employees e\nJOIN leave_balances lb ON lb.employee_id = e.employee_id\nWHERE e.employee_code = 'MNT-0043'\n  AND lb.year = 2026\n  AND lb.leave_type_code = 'RTT'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 154,
+     "llm_ms": 12922,
+     "exec_ms": 24,
+     "total_ms": 13105
+    }
+   },
+   {
+    "id": "EX45",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6099,
+    "examples": [
+     {
+      "id": 46,
+      "sim": 0.6099
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "training_enrollments",
+     "trainings"
+    ],
+    "sql_tables": [
+     "trainings"
+    ],
+    "gold_tables": [
+     "trainings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT title AS \"Titre\", category AS \"Catégorie\", provider AS \"Fournisseur\", duration_hours AS \"Durée (heures)\", cost_eur AS \"Coût (EUR)\" FROM trainings WHERE mandatory = 1 ORDER BY title\nLIMIT 200",
+    "n_rows": 3,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 158,
+     "llm_ms": 629,
+     "exec_ms": 16,
+     "total_ms": 805
+    }
+   },
+   {
+    "id": "EX46",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.5683,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "training_enrollments",
+     "trainings"
+    ],
+    "sql_tables": [
+     "training_enrollments",
+     "trainings"
+    ],
+    "gold_tables": [
+     "training_enrollments",
+     "trainings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT t.title AS formation, COUNT(e.enrollment_id) AS nombre_inscrits\nFROM training_enrollments e\nJOIN trainings t ON e.training_id = t.training_id\nWHERE e.session_date BETWEEN DATE '2026-01-01' AND DATE '2026-12-31'\nGROUP BY t.title\nORDER BY nombre_inscrits DESC\nLIMIT 200",
+    "n_rows": 15,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 263,
+     "llm_ms": 8744,
+     "exec_ms": 14,
+     "total_ms": 9024
+    }
+   },
+   {
+    "id": "EX47",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.5634,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "performance_reviews"
+    ],
+    "sql_tables": [
+     "departments",
+     "employees",
+     "performance_reviews"
+    ],
+    "gold_tables": [
+     "departments",
+     "employees",
+     "performance_reviews"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "WITH reviews AS (\n    SELECT pr.employee_id, pr.rating\n    FROM performance_reviews pr\n    JOIN employees e ON pr.employee_id = e.employee_id\n    WHERE pr.review_year = 2024\n      AND e.termination_date IS NULL\n)\nSELECT d.name AS department_name,\n       ROUND(AVG(r.rating)::numeric, 2) AS average_rating\nFROM reviews r\nJOIN employees e ON r.employee_id = e.employee_id\nJOIN departments d ON e.department_id = d.department_id\nGROUP BY d.name\nORDER BY d.name\nLIMIT 200",
+    "n_rows": 10,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 184,
+     "llm_ms": 12884,
+     "exec_ms": 24,
+     "total_ms": 13099
+    }
+   },
+   {
+    "id": "EX48",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L1",
+    "best_sim": 0.7778,
+    "examples": [
+     {
+      "id": 52,
+      "sim": 0.7778
+     },
+     {
+      "id": 42,
+      "sim": 0.733
+     },
+     {
+      "id": 46,
+      "sim": 0.6008
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "job_positions",
+     "job_postings",
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "job_postings"
+    ],
+    "gold_tables": [
+     "job_postings"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS postes_pourvus_en_2025 FROM job_postings WHERE status = 'filled' AND close_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 199,
+     "llm_ms": 9086,
+     "exec_ms": 21,
+     "total_ms": 9308
+    }
+   },
+   {
+    "id": "EX49",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6354,
+    "examples": [
+     {
+      "id": 48,
+      "sim": 0.6354
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "applications",
+     "job_positions",
+     "job_postings"
+    ],
+    "sql_tables": [
+     "applications"
+    ],
+    "gold_tables": [
+     "applications"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT stage AS \"Étape\", COUNT(*) AS \"Nombre de candidatures\"\nFROM applications\nWHERE posting_id = 3\nGROUP BY stage\nORDER BY stage\nLIMIT 200",
+    "n_rows": 4,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 174,
+     "llm_ms": 5880,
+     "exec_ms": 22,
+     "total_ms": 6079
+    }
+   },
+   {
+    "id": "EX50",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.712,
+    "examples": [
+     {
+      "id": 38,
+      "sim": 0.712
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees"
+    ],
+    "sql_tables": [
+     "departments",
+     "employees"
+    ],
+    "gold_tables": [
+     "departments",
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT d.name AS department_name, e.first_name AS head_first_name, e.last_name AS head_last_name FROM departments d JOIN employees e ON e.employee_id = d.head_employee_id\nLIMIT 200",
+    "n_rows": 10,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 184,
+     "llm_ms": 875,
+     "exec_ms": 20,
+     "total_ms": 1082
+    }
+   },
+   {
+    "id": "EX51",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.5459,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "leave_requests"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT termination_reason AS motif, COUNT(*) AS nombre_departs FROM employees WHERE termination_date BETWEEN DATE '2024-01-01' AND DATE '2024-12-31' GROUP BY termination_reason ORDER BY nombre_departs DESC\nLIMIT 200",
+    "n_rows": 2,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 278,
+     "llm_ms": 3051,
+     "exec_ms": 19,
+     "total_ms": 3351
+    }
+   },
+   {
+    "id": "EX52",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L3",
+    "best_sim": 0.5511,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "departments",
+     "employees",
+     "mutuelle_rates",
+     "salaries"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT COUNT(*) AS effectif_au_1er_janvier_2025\nFROM employees\nWHERE hire_date <= DATE '2025-01-01'\n  AND (termination_date IS NULL OR termination_date > DATE '2025-01-01')\nLIMIT 200",
+    "n_rows": 1,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 157,
+     "llm_ms": 6692,
+     "exec_ms": 17,
+     "total_ms": 6868
+    }
+   },
+   {
+    "id": "EX53",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 1.0,
+    "level": "L2",
+    "best_sim": 0.6549,
+    "examples": [
+     {
+      "id": 37,
+      "sim": 0.6549
+     },
+     {
+      "id": 52,
+      "sim": 0.605
+     },
+     {
+      "id": 38,
+      "sim": 0.6004
+     }
+    ],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "salaries"
+    ],
+    "sql_tables": [
+     "employees"
+    ],
+    "gold_tables": [
+     "employees"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT contract_type AS \"Type de contrat\", COUNT(*) AS \"Nombre de salariés actifs\" FROM employees WHERE termination_date IS NULL GROUP BY contract_type ORDER BY \"Nombre de salariés actifs\" DESC\nLIMIT 200",
+    "n_rows": 4,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 183,
+     "llm_ms": 10778,
+     "exec_ms": 26,
+     "total_ms": 10989
+    }
+   },
+   {
+    "id": "EX54",
+    "subcategory": "kb_example",
+    "role": "hr_admin",
+    "status": "ok",
+    "ex": 0.0,
+    "level": "L3",
+    "best_sim": 0.5752,
+    "examples": [],
+    "first_try_valid": true,
+    "corrected": false,
+    "attempts": [],
+    "retrieved_tables": [
+     "employees",
+     "salaries"
+    ],
+    "sql_tables": [
+     "employees",
+     "salaries"
+    ],
+    "gold_tables": [
+     "employees",
+     "salaries"
+    ],
+    "scope": "full",
+    "message": null,
+    "sql": "SELECT s.effective_date AS \"Date d'effet\",\n       s.base_salary   AS \"Salaire de base (EUR)\",\n       s.bonus_target_pct AS \"Bonus cible (%)\"\nFROM   employees e\nJOIN   salaries s ON s.employee_id = e.employee_id\nWHERE  e.employee_code = 'MNT-0100'\nORDER BY s.effective_date\nLIMIT 200",
+    "n_rows": 6,
+    "llm_calls": 1,
+    "timings": {
+     "retrieve_ms": 222,
+     "llm_ms": 3198,
+     "exec_ms": 16,
+     "total_ms": 3439
+    }
+   }
+  ]
+ }
+}
