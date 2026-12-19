@@ -26,7 +26,58 @@ BOILERPLATE_SELECTORS = [
     ".suitebar", ".breadcrumb", ".pagemeta", ".sidebar", ".banner", "#cookie-banner",
     "[role=navigation]", "[role=banner]", "[role=contentinfo]",
 ]
-HIDDEN_STYLE = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0|opacity\s*:\s*0(\.0+)?\s*(;|$)", re.I)
+HIDDEN_STYLE = re.compile(
+    r"display\s*:\s*none|visibility\s*:\s*(hidden|collapse)|opacity\s*:\s*0(\.0+)?\s*(;|!|$)|"
+    r"font-size\s*:\s*(0(\.\d+)?|[0-3](\.\d+)?(px|pt))\s*(;|!|$)|"                       # 0 – 3.x px: unreadable
+    r"(left|top|right|text-indent|margin-left|margin-top)\s*:\s*-\s*\d{3,}|"              # pushed off-screen
+    r"clip\s*:\s*rect\(\s*0|clip-path\s*:\s*inset\(\s*(50|100)%|transform\s*:\s*scale\(\s*0\s*\)|"
+    r"(?<![-\w])(max-)?(height|width)\s*:\s*0(px)?\s*(;|!|$)", re.I)
+_WHITE = re.compile(r"(?<![-\w])color\s*:\s*(#fff(fff)?|white|rgba?\(\s*255\s*,\s*255\s*,\s*255)\b", re.I)
+_BACKGROUND = re.compile(r"background(-color)?\s*:", re.I)
+_CSS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+
+
+def _hides(style: str) -> bool:
+    """A declaration block hides its text: hiding property, or white text with no background of its own.
+    height:0 only hides when the overflow is cut."""
+    if not style:
+        return False
+    if HIDDEN_STYLE.search(style):
+        m = re.search(r"(?<![-\w])(max-)?(height|width)\s*:\s*0", style, re.I)
+        if not m or re.search(r"overflow\s*:\s*hidden", style, re.I) or HIDDEN_STYLE.search(style[:m.start()] + style[m.end():]):
+            return True
+    return bool(_WHITE.search(style) and not _BACKGROUND.search(style))
+
+
+_CSS_VAR_DEF = re.compile(r"(--[\w-]+)\s*:\s*([^;}]+)")
+_CSS_VAR_USE = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^)]+))?\)")
+
+
+def _hidden_by_sheet(soup) -> set[int]:
+    """Elements that the page's own <style> sheets hide, whatever the selector
+    (".ghost", "#x1", ".a .b", "div > p"…). CSS variables are resolved first
+    ("color: var(--x)" with "--x: #fff"). Returns the id() of the matched tags."""
+    css = " ".join(st.get_text() for st in soup.find_all("style"))
+    if not css:
+        return set()
+    vars_ = {k: v.strip() for k, v in _CSS_VAR_DEF.findall(css)}
+    for _ in range(3):                                       # variables defined from variables
+        css = _CSS_VAR_USE.sub(lambda m: vars_.get(m.group(1), m.group(2) or ""), css)
+    out: set[int] = set()
+    for sel, decl in _CSS_RULE.findall(css):
+        if not _hides(decl):
+            continue
+        for s in sel.split(","):
+            s = s.strip()
+            if not s or s.startswith("@") or "::" in s or ":hover" in s or ":focus" in s:
+                continue
+            try:
+                out.update(id(t) for t in soup.select(s))
+            except Exception:                                # selector soupsieve does not support
+                continue
+    return out
+
+
 HEADINGS = {"h1": 1, "h2": 2, "h3": 3}
 TEXT_TAGS = {"p", "li", "dt", "dd", "blockquote", "pre", "figcaption", "h4", "h5", "h6"}
 
@@ -42,12 +93,14 @@ def _words(b: Block) -> int:
     return len(b.text.split())
 
 
-def _is_hidden(tag: Tag) -> bool:
+def _is_hidden(tag: Tag, sheet: set[int] | frozenset = frozenset()) -> bool:
     if tag.has_attr("hidden") or tag.get("aria-hidden") == "true":
         return True
-    if HIDDEN_STYLE.search(tag.get("style", "")):
+    if _hides(tag.get("style", "")):
         return True
-    return any(c in ("hidden", "sr-only", "visually-hidden", "d-none") for c in tag.get("class", []))
+    if any(c in ("hidden", "sr-only", "visually-hidden", "d-none") for c in tag.get("class", [])):
+        return True
+    return id(tag) in sheet
 
 
 def extract_html(path: Path, source_id: str, fallback_title: str) -> Extraction:
@@ -66,9 +119,10 @@ def extract_html(path: Path, source_id: str, fallback_title: str) -> Extraction:
         if f:
             hidden.append(f)
         c.extract()
-    # 2) hidden elements
+    # 2) hidden elements (inline style, attributes, classes hidden by the page's own stylesheet)
+    sheet = _hidden_by_sheet(soup)
     for tag in list(body.find_all(True)):
-        if tag.parent is not None and _is_hidden(tag):      # parent None = already removed with an ancestor
+        if tag.parent is not None and _is_hidden(tag, sheet):      # parent None = already removed with an ancestor
             f = inspect_hidden(_visible_text(tag), where="hidden_element")
             if f:
                 hidden.append(f)

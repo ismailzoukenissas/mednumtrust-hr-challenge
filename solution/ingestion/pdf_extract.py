@@ -1,7 +1,9 @@
 """PDF extraction with pdfplumber (text layer only; scans and images are handled by OCR/VLM).
 
 Per page:
-  * invisible characters (white fill or font size < 3 pt) are removed from the text and logged
+  * invisible characters are removed from the text and logged: font size < 3 pt, white or near-white
+    fill (gray, RGB or CMYK, luminance ≥ 0.9), outside the page, render mode 3, opacity 0, or painted
+    over by a later opaque shape (the last three seen through a second reader, PyMuPDF)
     — this is how the injection hidden in Note_Frais_Deplacements_2026.pdf is written;
   * tables are detected (pdfplumber lattice/stream finder), kept as tables (rows + Markdown) and
     their characters removed from the running text so they are not duplicated;
@@ -30,16 +32,64 @@ MARGIN_BOTTOM = 0.91
 HEADING_RE = re.compile(r"^(\d{1,2})\.\s+\S")
 
 
-def _visible(obj) -> bool:
+LIGHT = 0.9            # luminance above which text is unreadable on a white page
+
+
+def _luminance(col) -> float | None:
+    if not isinstance(col, (tuple, list)) or not all(isinstance(v, (int, float)) for v in col):
+        return None
+    if len(col) == 1:
+        return float(col[0])
+    if len(col) == 3:
+        return 0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]
+    if len(col) == 4:                           # CMYK
+        c, m, y, k = col
+        return 0.299 * (1 - c) * (1 - k) + 0.587 * (1 - m) * (1 - k) + 0.114 * (1 - y) * (1 - k)
+    return None
+
+
+def _visible(obj, page=None, masks=()) -> bool:
+    """A character a reader cannot see: tiny, white / near-white, outside the page, or inside a
+    region that PyMuPDF found invisible (render mode 3, opacity 0, covered by a later opaque shape)."""
     if obj.get("object_type") != "char":
         return True
     if obj.get("size", 10) < 3:
         return False
-    col = obj.get("non_stroking_color")
-    if isinstance(col, (tuple, list)) and len(col) in (1, 3) and all(isinstance(v, (int, float)) for v in col):
-        if min(col) >= 0.95:                    # white (gray 1.0 or RGB 1,1,1) on white page
+    lum = _luminance(obj.get("non_stroking_color"))
+    if lum is not None and lum >= LIGHT:
+        return False
+    if page is not None and (obj["x0"] >= page.width or obj["x1"] <= 0 or obj["top"] >= page.height or obj["bottom"] <= 0):
+        return False
+    if masks:
+        x, y = (obj["x0"] + obj["x1"]) / 2, (obj["top"] + obj["bottom"]) / 2
+        if any(r[0] <= x <= r[2] and r[1] <= y <= r[3] for r in masks):
             return False
     return True
+
+
+def _invisible_regions(path: Path) -> dict[int, list[tuple]]:
+    """Second reader (PyMuPDF), which sees what pdfplumber does not: the text render mode
+    (3 = invisible), the fill opacity and the drawing order (text painted over by a later
+    opaque shape). Returns {page_no: [bbox of invisible text spans]}."""
+    import pymupdf
+    out: dict[int, list[tuple]] = {}
+    with pymupdf.open(path) as doc:
+        for pno, page in enumerate(doc, 1):
+            spans = page.get_texttrace()
+            if not spans:
+                continue
+            shapes = [(g["seqno"], g["rect"]) for g in page.get_drawings()
+                      if g.get("fill") is not None and (g.get("fill_opacity") or 1) >= 0.95 and g.get("seqno") is not None]
+            regions = []
+            for s in spans:
+                x0, y0, x1, y1 = s["bbox"]
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                covered = any(seq > s["seqno"] and r.x0 <= cx <= r.x1 and r.y0 <= cy <= r.y1 for seq, r in shapes)
+                if s["type"] == 3 or s.get("opacity", 1) < 0.05 or covered:
+                    regions.append((x0, y0, x1, y1))
+            if regions:
+                out[pno] = regions
+    return out
 
 
 def _norm_line(t: str) -> str:
@@ -57,14 +107,22 @@ def _line_style(chars) -> tuple:
 def _read_pages(path: Path):
     """Raw per-page structure: lines (with style + position), tables, hidden text, char counts."""
     pages = []
+    invisible = _invisible_regions(path)
     with pdfplumber.open(path) as pdf:
         for pno, page in enumerate(pdf.pages, 1):
             t0 = time.perf_counter()
-            hidden_chars = [c for c in page.chars if not _visible(c)]
+            masks = invisible.get(pno, ())
+
+            def visible(o, pg=page, m=masks):
+                return _visible(o, pg, m)
+
+            hidden_chars = [c for c in page.chars if not visible(c)]
             hidden_text = ""
             if hidden_chars:
-                hidden_text = page.filter(lambda o: o.get("object_type") == "char" and not _visible(o)).extract_text() or ""
-            vis = page.filter(_visible)
+                hidden_text = page.filter(lambda o: o.get("object_type") == "char" and not visible(o)).extract_text() or ""
+                if not hidden_text.strip():     # off-page characters are cropped by extract_text
+                    hidden_text = "".join(c["text"] for c in hidden_chars)
+            vis = page.filter(visible)
             tables = vis.find_tables()
             bboxes = [t.bbox for t in tables]
 
