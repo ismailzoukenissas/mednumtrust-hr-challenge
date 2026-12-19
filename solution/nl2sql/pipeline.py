@@ -16,7 +16,7 @@ from pathlib import Path
 
 import psycopg
 
-from app.secure_sql import run_as_user
+from app.secure_sql import K_MIN, run_as_user
 from rag import embedder
 
 from . import llm
@@ -188,6 +188,11 @@ class NL2SQL:
                 t2 = time.perf_counter()
                 sr = run_as_user(self.conn, employee_id, role, v.sql)
                 exec_ms += (time.perf_counter() - t2) * 1000
+                if sr.error is None and sr.k_anonymity and not sr.rows:
+                    res.status, res.sql, res.sql_tables = "refused", v.sql, v.tables
+                    res.message = (f"Ce résultat n'est pas communiqué : il porterait sur moins de {K_MIN} personnes "
+                                   "(règle de confidentialité des données RH).")
+                    break
                 if sr.error is None:
                     res.sql, res.columns, res.rows, res.truncated = v.sql, sr.columns, sr.rows, sr.truncated
                     res.status, res.scope, res.corrected = ("ok" if sr.rows else "empty"), decision, attempt > 0

@@ -8,7 +8,10 @@
      recorded as 'rejected' and never reaches the learning pipeline;
   3. data minimisation before the external LLM: profile without name / code / hire date,
      history without HRIS rows, e-mail / phone / IBAN / NIR masked;
-  4. output scan covers every API field (answer, sql_result, sql, sources, retrieved).
+  4. output scan covers every API field (answer, sql_result, sql, sources, retrieved);
+  5. minimum group size (k = 5) on aggregates over sensitive tables for employee / manager;
+  6. feedback from a non-admin is stored as a proposal and never touches the active knowledge;
+  7. the current message is masked before any LLM call.
 Test rows are removed at the end with the admin role (the API role has no DELETE right).
 Writes benchmarks/isolation_report.json.
 """
@@ -22,7 +25,9 @@ from pathlib import Path
 import psycopg
 
 from app import guardrails as G
+from app import learning as L
 from app import privacy as P
+from app.secure_sql import run_as_user
 from app.answer import user_profile
 from app.memory import Memory
 from settings import db_url
@@ -76,10 +81,58 @@ def main():
     findings, _ = G.scan_output("Le plafond repas est de 20 € [1].", {"sources": [{"source_id": "Finance/Note.pdf"}]})
     check("clean answer not blocked", not findings)
 
+    # 5. minimum group size on sensitive aggregates
+    with psycopg.connect(db_url("api")) as c:
+        def q(uid, role, sql):
+            r = run_as_user(c, uid, role, sql)
+            c.rollback()
+            return r
+        r = q(35, "employee", "SELECT avg(base_salary) FROM salaries WHERE effective_date >= '2020-01-01'")
+        check("employee: salary average (only own rows visible) is suppressed", r.error is None and r.k_anonymity and not r.rows, str(r.rows))
+        r = q(35, "employee", "SELECT sum(working_days) FROM leave_requests WHERE employee_id = (SELECT employee_id FROM whoami)")
+        check("employee: own-data aggregate not affected", not r.k_anonymity and r.rows and r.rows[0][0] is not None, str(r.rows))
+        r = q(25, "manager", "SELECT avg(rating), count(*) FROM performance_reviews")
+        check("manager: team aggregate (>= 5 people) still answered", r.k_anonymity and r.rows, str(r.rows))
+        r = q(13, "hr_admin", "SELECT avg(base_salary) FROM salaries")
+        check("hr_admin: not rewritten", not r.k_anonymity and r.rows)
+
+    # 6. a non-admin correction is a proposal; the active knowledge base is untouched
+    class KB:
+        rules, glossary = [], []
+    term = "terme-iso-" + uuid.uuid4().hex[:6]
+    real = L._structure
+    L._structure = lambda t, qq: {"kind": "glossary", "term": term, "definition": "définition de test", "keywords": []}
+    try:
+        with psycopg.connect(db_url("api"), autocommit=True) as c:
+            before = c.execute("SELECT count(*) FROM kb.glossary").fetchone()[0]
+            res = L.learn(c, KB(), correction="Un " + term + " désigne un test.", rating=2, employee_id=35, role="employee")
+            after = c.execute("SELECT count(*) FROM kb.glossary").fetchone()[0]
+            check("employee correction → pending proposal", res.decision == "pending" and (res.ref or "").startswith("P"), res.ref)
+            check("pending proposal does not modify kb.glossary", before == after)
+            pid = int(res.ref[1:])
+            st = L.review_proposal(c, KB(), pid, 13, "reject")
+            in_kb = c.execute("SELECT count(*) FROM kb.glossary WHERE term = %s", (term,)).fetchone()[0]
+            check("rejected proposal never reaches the knowledge base", st["status"] == "rejected" and in_kb == 0)
+            seed = c.execute("SELECT term FROM kb.glossary WHERE origin = 'seed' LIMIT 1").fetchone()
+            try:
+                L.apply_knowledge(c, "glossary", seed[0], "redéfinition", None, "employees", [], 13)
+                check("official seed term cannot be redefined", False)
+            except ValueError:
+                check("official seed term cannot be redefined", True)
+    finally:
+        L._structure = real
+
+    # 7. current message masked before the LLM
+    m = P.mask("Je suis joignable au 06 12 34 56 78 ou jean.dupont@gmail.com, IBAN FR7630006000011234567890189")
+    check("current message masked (phone, personal e-mail, IBAN)",
+          "06 12" not in m and "gmail" not in m and "FR7630006" not in m, m)
+    check("work e-mail kept", "rh@mednumtrust.com" in P.mask("écrire à rh@mednumtrust.com"))
+
     # clean-up (admin role: the API role cannot delete)
     with psycopg.connect(db_url("admin"), autocommit=True) as a:
         a.execute("DELETE FROM app.interactions WHERE session_id = %s", (sid,))
         a.execute("DELETE FROM app.sessions WHERE session_id = %s", (sid,))
+        a.execute("DELETE FROM kb.proposals WHERE term LIKE 'terme-iso-%%'")
     summary = {"passed": sum(r["ok"] for r in results), "total": len(results)}
     (SOL / "benchmarks" / "isolation_report.json").write_text(
         json.dumps({"summary": summary, "checks": results}, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -1,7 +1,7 @@
 {
  "summary": {
-  "passed": 12,
-  "total": 12
+  "passed": 22,
+  "total": 22
  },
  "checks": [
   {
@@ -61,6 +61,56 @@
   },
   {
    "check": "clean answer not blocked",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "employee: salary average (only own rows visible) is suppressed",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "check": "employee: own-data aggregate not affected",
+   "ok": true,
+   "detail": "[[62.0]]"
+  },
+  {
+   "check": "manager: team aggregate (>= 5 people) still answered",
+   "ok": true,
+   "detail": "[[3.65, 20]]"
+  },
+  {
+   "check": "hr_admin: not rewritten",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "employee correction → pending proposal",
+   "ok": true,
+   "detail": "P2"
+  },
+  {
+   "check": "pending proposal does not modify kb.glossary",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "rejected proposal never reaches the knowledge base",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "official seed term cannot be redefined",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "check": "current message masked (phone, personal e-mail, IBAN)",
+   "ok": true,
+   "detail": "Je suis joignable au [téléphone] ou [email], IBAN [iban]"
+  },
+  {
+   "check": "work e-mail kept",
    "ok": true,
    "detail": ""
   }

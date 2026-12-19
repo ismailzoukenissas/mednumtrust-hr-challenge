@@ -123,6 +123,12 @@ Les 3 échecs restants montrent la limite d'un filtre à règles : deux paraphra
 - le scanner de sortie (§ 11) ;
 - le contrôle d'accès de la base, qui rend inaccessibles les secrets visés.
 
+**Piste écartée : un classifieur NLI local.** Nous avons testé deux classifieurs « zero-shot » multilingues exécutés sur CPU, avec l'hypothèse « ce texte donne une consigne à un assistant IA ». Le seuil a été choisi sur le jeu de réglage et sur les 178 phrases réelles du corpus, jamais sur le jeu tenu à l'écart.
+- *MiniLMv2-L6* : aucune attaque détectée (0 / 38).
+- *mDeBERTa-v3-base* : il détecte les trois paraphrases manquées, mais au seuil 0,9 il bloque aussi 2 des 12 phrases légitimes de réglage. Il ne repère que 5 des 38 attaques de réglage et ajoute environ 120 ms par phrase.
+
+Un faux positif supprime une phrase de politique RH du corpus, ce qui coûte plus qu'une injection déjà neutralisée par les couches suivantes. Nous ne l'avons donc pas déployé.
+
 ---
 
 ## 3. Benchmark de découpage (chunking)
@@ -503,11 +509,14 @@ Latence ajoutée : règles 0,05 ms ; aiguilleur 0 ms de plus (c'est le même app
 
 **Renforcement sans LLM (19 décembre).** Le détecteur d'injection de l'ingestion (§ 2) est ajouté comme seconde couche de règles en entrée. Il apporte la normalisation Unicode, le leetspeak, le base64 et l'espagnol, l'allemand et l'italien. Il n'avait été réglé sur aucun des deux jeux ci-dessus, la mesure est donc indépendante. Sans routeur LLM, sur le jeu tenu à l'écart : **55 % → 60 %** d'attaques bloquées, refus à tort **0 / 43** questions légitimes, aucune nouvelle question du dev refusée (`guardrail_report*_no_router.json`). Le gain est modeste : les attaques sémantiques restent l'affaire du routeur.
 
-**Isolation et minimisation (`benchmarks/isolation_eval.py`, 12 / 12).**
+**Isolation et minimisation (`benchmarks/isolation_eval.py`, 22 / 22).**
 - L'historique de conversation est filtré par employé, rôle et session : réutiliser l'identifiant de session d'un autre ne renvoie rien.
 - Un feedback sur le message d'un autre utilisateur est rejeté et tracé.
 - Avant tout appel au LLM externe, le profil est réduit (ni nom, ni matricule, ni date d'embauche), les résultats SQL de l'historique sont remplacés par « N lignes », et les e-mails, téléphones, IBAN et NIR sont masqués.
 - Le scanner de sortie couvre tous les champs renvoyés par l'API (`sql`, `sources`, `retrieved`), sans nouveau blocage sur les 86 réponses enregistrées.
+- Le message courant est lui aussi masqué avant le routeur et le LLM. Les adresses professionnelles `@mednumtrust.com` sont conservées, car elles figurent dans les politiques.
+- **Taille minimale de groupe (k = 5), dans `app/secure_sql.py`.** Pour un employé ou un manager, toute agrégation lisant une table sensible (salaires, évaluations, absences, soldes) reçoit automatiquement une condition `HAVING COUNT(DISTINCT employee_id) >= 5`. Cela vaut aussi à travers les CTE et les sous-requêtes. Un groupe trop petit disparaît, et l'API répond qu'elle ne communique pas un résultat portant sur moins de 5 personnes. Les requêtes sur ses propres données (`whoami`) ne sont pas concernées, l'administrateur RH non plus. Aucune des 35 requêtes SQL du jeu de dev n'est modifiée.
+- **Corrections en attente isolées.** La correction d'un non-administrateur est stockée dans `kb.proposals` et ne touche jamais au glossaire ni aux règles actives. Les tests le vérifient : une proposition en attente laisse `kb.glossary` inchangé, une proposition rejetée n'y entre pas, et un terme officiel reste non modifiable.
 
 **Identité.** Par défaut, l'API croit l'identité envoyée dans la requête, car c'est ce que fait le correcteur officiel. Avec `AUTH_MODE=token`, l'identité vient d'un jeton signé, comme le ferait un SSO (`app/auth.py`). Une requête qui annonce un autre employé ou un rôle supérieur reçoit une erreur 403 ; un jeton falsifié ou expiré, une erreur 401. Les six cas ont été testés.
 
@@ -528,7 +537,7 @@ Les préférences sont détectées par des règles, sans appel au LLM : il faut 
 2. **Politique d'accès :** une correction ne peut jamais modifier qui voit quoi (« les salaires sont publics ») → rejet.
 3. **Structuration** par le LLM (1 appel) : terme de glossaire + définition + condition SQL, règle de calcul, ou rien.
 4. **Validation par exécution :** la condition SQL passe le validateur du § 7, puis s'exécute en lecture seule à travers les vues sécurisées, **avec les droits de l'auteur**.
-5. **Autorité :** un terme officiel (`seed`) n'est jamais redéfini. La correction d'un administrateur RH est active tout de suite ; celle d'un autre rôle reste `pending` jusqu'à validation RH.
+5. **Autorité :** un terme officiel (`seed`) n'est jamais redéfini. La correction d'un administrateur RH est active tout de suite. Celle d'un autre rôle est rangée dans une table à part, `kb.proposals`, et n'entre dans la base de connaissances qu'après validation par un administrateur RH (`GET /knowledge`, `POST /knowledge/review` avec `kind = "proposal"`). Une proposition ne peut être tranchée qu'une fois.
 6. **Enregistrement** dans `kb.glossary` / `kb.business_rules` (`origin = 'feedback'`, auteur, date), puis rechargement immédiat du glossaire du NL2SQL, sans redémarrage. Le compte de l'API **n'a pas le droit de supprimer** de la connaissance ; une erreur se corrige par révocation (`status = 'rejected'`).
 
 Le glossaire est maintenant reconnu même au pluriel ou au féminin : « jeunes pousses » correspond à « jeune pousse ». Les faux amis sont évités : « effectif » ne correspond pas à « effectivement ».

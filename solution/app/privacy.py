@@ -16,7 +16,7 @@ PROFILE_FIELDS = ("contract_type", "work_mode", "fte", "position", "grade", "is_
                   "anciennete_au_2026-12-31")
 
 _MASKS = [
-    (re.compile(r"\b[\w.+-]+@[\w-]+(\.[\w-]+)+\b"), "[email]"),
+    (re.compile(r"\b[\w.+-]+@(?!mednumtrust\.(?:com|fr)\b)[\w-]+(\.[\w-]+)+\b", re.I), "[email]"),   # work e-mails = directory
     (re.compile(r"\bFR\d{2}(?:\s?[0-9A-Z]{4}){5}\s?[0-9A-Z]{1,3}\b", re.I), "[iban]"),
     (re.compile(r"\b[12]\s?\d{2}\s?(0[1-9]|1[0-2])\s?(\d{2}|2[AB])\s?\d{3}\s?\d{3}(\s?\d{2})?\b"), "[nir]"),
     (re.compile(r"(?<!\d)(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}(?!\d)"), "[téléphone]"),

@@ -125,6 +125,9 @@ class Assistant:
 
     def _chat(self, session_id, employee_id, role, message, prefs=None):
         prefs = prefs or {}
+        # personal identifiers of the CURRENT message never reach the external LLM (the guardrails,
+        # which run before, still saw the original text)
+        message = P.mask(message)
         trace = {"llm_calls": 0}
         try:
             history = self.memory.history(session_id, employee_id, role, HISTORY_TURNS)
@@ -240,15 +243,27 @@ class Assistant:
             r = self.learn_conn.execute(
                 """SELECT 'rule', rule_id, body, sql_hint, status, NULL, NULL FROM kb.business_rules
                    WHERE origin = 'feedback' ORDER BY rule_id""").fetchall()
+            pr = self.learn_conn.execute(
+                """SELECT 'proposal', 'P' || proposal_id, kind || ' « ' || coalesce(term, '') || ' » : ' || definition,
+                          sql_hint, status, proposed_by, created_at FROM kb.proposals ORDER BY created_at DESC""").fetchall()
         keys = ["kind", "ref", "definition", "sql_condition", "status", "created_by", "created_at"]
-        return [dict(zip(keys, (*row[:6], str(row[6]) if row[6] else None))) for row in g + r]
+        return [dict(zip(keys, (*row[:6], str(row[6]) if row[6] else None))) for row in pr + g + r]
 
     def review_learned(self, user: dict, kind: str, ref: str, action: str) -> dict:
         """approve (pending → active) or reject (any → rejected: the knowledge is no longer used)."""
         if str(user["role"]) != "hr_admin":
             raise PermissionError("hr_admin only")
-        if kind not in ("glossary", "rule") or action not in ("approve", "reject"):
-            raise ValueError("kind must be glossary|rule, action approve|reject")
+        if kind not in ("glossary", "rule", "proposal") or action not in ("approve", "reject"):
+            raise ValueError("kind must be proposal|glossary|rule, action approve|reject")
+        if kind == "proposal":
+            try:
+                pid = int(str(ref).lstrip("Pp"))
+            except ValueError:
+                raise LookupError("proposal ref must look like P12")
+            with self.lock:
+                out = L.review_proposal(self.learn_conn, self.kb, pid, int(user["employee_id"]), action)
+            G.log_incident("knowledge_review", f"proposal:{action}", "hr_admin", "review")
+            return out
         table, col = ("kb.glossary", "term") if kind == "glossary" else ("kb.business_rules", "rule_id")
         status = "active" if action == "approve" else "rejected"
         with self.lock:

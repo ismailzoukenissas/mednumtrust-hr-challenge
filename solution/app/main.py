@@ -5,7 +5,7 @@
 POST /chat      {"session_id", "user": {"employee_id", "role"}, "message"}
 POST /feedback  {"session_id", "user", "message_id", "rating", "correction"?}
 GET  /knowledge?employee_id=&role=hr_admin       knowledge learned from feedback
-POST /knowledge/review {"user", "kind": glossary|rule, "ref", "action": approve|reject}
+POST /knowledge/review {"user", "kind": proposal|glossary|rule, "ref", "action": approve|reject}
 GET  /health
 GET  /metrics?since=&until=   monitoring indicators (JSON)    GET /dashboard   same, as a page
 

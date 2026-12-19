@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass
 
 from app import guardrails as G
+from app import privacy as P
 from ingestion.sanitizer import detect as detect_injection
 from app.secure_sql import run_as_user
 from nl2sql import llm
@@ -116,7 +117,7 @@ def learn(conn, kb, *, correction: str | None, rating: int | None, employee_id: 
     if poison:                                   # deterministic, before any LLM call
         return LearnResult("rejected", poison)
     try:
-        s = _structure(text, question)
+        s = _structure(P.mask(text), P.mask(question) if question else None)   # minimised before the LLM
     except llm.LLMError as e:
         return LearnResult("pending", f"LLM indisponible, correction conservée pour revue RH ({e})")
     kind = s.get("kind")
@@ -133,33 +134,62 @@ def learn(conn, kb, *, correction: str | None, rating: int | None, employee_id: 
         why = check_condition(conn, table, cond, employee_id, role)
         if why:
             return LearnResult("rejected", why, kind, llm_calls=1)
-    status = "active" if role == "hr_admin" else "pending"
+    kws = [k for k in (s.get("keywords") or []) if isinstance(k, str)][:6]
+    if role != "hr_admin":
+        # a proposal never touches the knowledge base: it waits in kb.proposals for an hr_admin
+        pid = conn.execute(
+            """INSERT INTO kb.proposals (kind, term, definition, sql_hint, tables, keywords, proposed_by, proposed_role)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING proposal_id""",
+            (kind, term or None, definition, cond, [table], kws, employee_id, role)).fetchone()[0]
+        return LearnResult("pending", "en attente de validation par un administrateur RH", kind, f"P{pid}", 1)
+    try:
+        ref = apply_knowledge(conn, kind, term, definition, cond, table, kws, employee_id)
+    except ValueError as e:
+        return LearnResult("rejected", str(e), kind, term, 1)
+    reload_learned(conn, kb)
+    return LearnResult("accepted", "appris et actif", kind, ref, 1)
 
+
+def apply_knowledge(conn, kind, term, definition, cond, table, kws, author) -> str:
+    """Writes ACTIVE knowledge (hr_admin correction, or approved proposal). Official seed terms are
+    never redefined. Returns the term / rule id."""
     if kind == "glossary":
-        cur = conn.execute("SELECT origin, status FROM kb.glossary WHERE term = %s", (term,)).fetchone()
+        cur = conn.execute("SELECT origin FROM kb.glossary WHERE term = %s", (term,)).fetchone()
         if cur and cur[0] == "seed":
-            return LearnResult("rejected", "terme officiel : il ne peut pas être redéfini par un feedback", kind, term, 1)
+            raise ValueError("terme officiel : il ne peut pas être redéfini par un feedback")
         conn.execute(
             """INSERT INTO kb.glossary (term, definition, sql_hint, lang, origin, status, created_by)
-               VALUES (%s, %s, %s, 'fr', 'feedback', %s, %s)
+               VALUES (%s, %s, %s, 'fr', 'feedback', 'active', %s)
                ON CONFLICT (term) DO UPDATE SET definition = EXCLUDED.definition, sql_hint = EXCLUDED.sql_hint,
-                   status = EXCLUDED.status, created_by = EXCLUDED.created_by, created_at = now()
+                   status = 'active', created_by = EXCLUDED.created_by, created_at = now()
                WHERE kb.glossary.origin <> 'seed'""",
-            (term, definition + (f" (table {table})" if cond else ""), cond, status, employee_id))
-        ref = term
-    else:
-        n = conn.execute("SELECT count(*) FROM kb.business_rules WHERE origin = 'feedback'").fetchone()[0]
-        ref = f"L{n + 1}"
-        kws = [k for k in (s.get("keywords") or []) if isinstance(k, str)][:6]
-        conn.execute(
-            """INSERT INTO kb.business_rules (rule_id, title, body, sql_hint, tables, keywords, origin, status)
-               VALUES (%s, %s, %s, %s, %s, %s, 'feedback', %s)""",
-            (ref, (term or definition[:60]), definition, cond, [table], kws, status))
-    if status == "active":
+            (term, definition + (f" (table {table})" if cond else ""), cond, author))
+        return term
+    n = conn.execute("SELECT count(*) FROM kb.business_rules WHERE origin = 'feedback'").fetchone()[0]
+    ref = f"L{n + 1}"
+    conn.execute(
+        """INSERT INTO kb.business_rules (rule_id, title, body, sql_hint, tables, keywords, origin, status)
+           VALUES (%s, %s, %s, %s, %s, %s, 'feedback', 'active')""",
+        (ref, (term or definition[:60]), definition, cond, [table], kws))
+    return ref
+
+
+def review_proposal(conn, kb, proposal_id: int, reviewer: int, action: str) -> dict:
+    """hr_admin decision on a pending proposal: approve → copied into the knowledge base; reject."""
+    row = conn.execute("""SELECT kind, term, definition, sql_hint, tables, keywords, proposed_by, status
+                          FROM kb.proposals WHERE proposal_id = %s""", (proposal_id,)).fetchone()
+    if not row:
+        raise LookupError("unknown proposal")
+    kind, term, definition, cond, tables, kws, author, status = row
+    if status != "pending":
+        raise ValueError(f"proposal already {status}")
+    ref = None
+    if action == "approve":
+        ref = apply_knowledge(conn, kind, term, definition, cond, (tables or ["employees"])[0], kws or [], author)
         reload_learned(conn, kb)
-    return LearnResult("accepted" if status == "active" else "pending",
-                       "appris et actif" if status == "active" else "en attente de validation par un administrateur RH",
-                       kind, ref, 1)
+    conn.execute("""UPDATE kb.proposals SET status = %s, reviewed_by = %s, reviewed_at = now(), applied_ref = %s
+                    WHERE proposal_id = %s""", ("approved" if action == "approve" else "rejected", reviewer, ref, proposal_id))
+    return {"proposal": f"P{proposal_id}", "status": "approved" if action == "approve" else "rejected", "applied_ref": ref}
 
 
 def reload_learned(conn, kb):
