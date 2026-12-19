@@ -57,12 +57,12 @@
   "separate N/M/E, top 2": {
    "dev": {
     "recall": 1.0,
-    "precision": 0.446,
+    "precision": 0.439,
     "full_recall_rate": 1.0
    },
    "dev_docs_only": {
     "recall": 0.92,
-    "precision": 0.404,
+    "precision": 0.39,
     "full_recall_rate": 0.857
    },
    "loo": {
@@ -72,12 +72,12 @@
    },
    "hold": {
     "recall": 0.886,
-    "precision": 0.425,
+    "precision": 0.419,
     "full_recall_rate": 0.8
    },
    "hold_docs_only": {
     "recall": 0.914,
-    "precision": 0.464,
+    "precision": 0.457,
     "full_recall_rate": 0.85
    }
   },
@@ -107,16 +107,78 @@
     "precision": 0.552,
     "full_recall_rate": 0.85
    }
+  },
+  "separate N/M/E/C + multi-query": {
+   "dev": {
+    "recall": 1.0,
+    "precision": 0.481,
+    "full_recall_rate": 1.0
+   },
+   "dev_docs_only": {
+    "recall": 0.96,
+    "precision": 0.48,
+    "full_recall_rate": 0.929
+   },
+   "loo": {
+    "recall": 1.0,
+    "precision": 0.492,
+    "full_recall_rate": 1.0
+   },
+   "hold": {
+    "recall": 0.886,
+    "precision": 0.492,
+    "full_recall_rate": 0.8
+   },
+   "hold_docs_only": {
+    "recall": 0.914,
+    "precision": 0.525,
+    "full_recall_rate": 0.85
+   }
+  },
+  "progressive examples (N, N+M, expanded)": {
+   "dev": {
+    "recall": 1.0,
+    "precision": 0.472,
+    "full_recall_rate": 1.0
+   },
+   "dev_docs_only": {
+    "recall": 0.96,
+    "precision": 0.48,
+    "full_recall_rate": 0.929
+   },
+   "loo": {
+    "recall": 1.0,
+    "precision": 0.526,
+    "full_recall_rate": 1.0
+   },
+   "hold": {
+    "recall": 0.914,
+    "precision": 0.508,
+    "full_recall_rate": 0.85
+   },
+   "hold_docs_only": {
+    "recall": 0.914,
+    "precision": 0.552,
+    "full_recall_rate": 0.85
+   }
   }
  },
  "examples": {
-  "cosine": {
+  "cosine, max over vectors": {
    "top1": "18/18",
    "levels": {
     "L3": 1,
     "L1": 17
    },
-   "misses": []
+   "stages": {
+    "expanded": 18
+   },
+   "misses": [],
+   "loo_levels": {
+    "L1": 2,
+    "L3": 9,
+    "L2": 7
+   }
   },
   "cosine + cross-encoder": {
    "top1": "15/18",
@@ -124,11 +186,59 @@
     "L3": 1,
     "L1": 17
    },
+   "stages": {
+    "expanded": 18
+   },
    "misses": [
     "E37 -> 52",
     "E38 -> 47",
     "E40 -> 38"
-   ]
+   ],
+   "loo_levels": {
+    "L1": 2,
+    "L3": 9,
+    "L2": 7
+   }
+  },
+  "progressive N -> N+M -> expanded": {
+   "top1": "17/18",
+   "levels": {
+    "L3": 1,
+    "L1": 17
+   },
+   "stages": {
+    "expanded": 6,
+    "N": 12
+   },
+   "misses": [
+    "E42 -> 43"
+   ],
+   "loo_levels": {
+    "L1": 2,
+    "L3": 9,
+    "L2": 7
+   }
+  },
+  "progressive + cross-encoder": {
+   "top1": "15/18",
+   "levels": {
+    "L3": 1,
+    "L1": 17
+   },
+   "stages": {
+    "expanded": 6,
+    "N": 12
+   },
+   "misses": [
+    "E37 -> 52",
+    "E38 -> 50",
+    "E40 -> 53"
+   ],
+   "loo_levels": {
+    "L1": 2,
+    "L3": 9,
+    "L2": 7
+   }
   }
  },
  "exact_match": {

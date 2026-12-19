@@ -273,6 +273,15 @@ Le rappel augmente partout et la précision baisse d'environ 0,1, ce qui va dans
 
 **Reranking des exemples par le cross-encoder : écarté.** Sur les 18 nouvelles formulations, le bon exemple arrive en tête 18 fois sur 18 avec le cosinus bge-m3, mais 15 fois seulement après reranking. Le cross-encoder confond par exemple « effectif actuel » avec « effectif au 1ᵉʳ janvier ». L'option existe (`ex_rerank`) mais reste désactivée.
 
+**Recherche progressive des exemples : mesurée, non retenue** (option `ex_search="progressive"`). Le fonctionnement est celui de Datrics :
+- la question est d'abord normalisée par des règles, sans LLM (`<ANNEE>`, `<DATE>`, `<CODE_SALARIE>`, `<VILLE>`, `<ID_POSTE>`) ; seuls les noms de personnes ne sont pas reconnus, ce qui demanderait un modèle ;
+- elle est comparée aux formes normalisées (N), puis aux formes normalisées avec la clause principale (N+M), puis à l'ensemble élargi (question et paraphrases) ;
+- la première étape qui atteint le seuil P99 décide.
+
+Sur les 18 nouvelles formulations, 12 sont décidées dès l'étape N, mais le bon exemple n'arrive en tête que 17 fois sur 18, contre 18 avec la recherche actuelle. « Congés rejetés en 2025 » est confondu avec « arrêts maladie en <ANNEE> ». En leave-one-out, les niveaux restent les mêmes (L1 2, L2 7, L3 9). Il n'y a donc pas de gain mesurable.
+
+**Recherche multi-requêtes dans la documentation : mesurée, non retenue** (option `multi_query`). La question est aussi découpée sur « par / et / by / per » et chaque partie est cherchée séparément. Le rappel n'augmente pas (tenu à l'écart : 0,91 → 0,89 avec exemples, 0,91 → 0,91 sans) et la précision baisse un peu.
+
 **Affinage des tables par le LLM** (option `NL2SQL_TABLE_REFINE=1`). Il ne sert que dans les cas ambigus : aucun exemple (niveau L3) et au moins 3 tables candidates. Le LLM peut retirer une table, jamais en ajouter ; le chemin de jointure est ensuite recalculé. Il est désactivé par défaut, car il coûte un appel de plus et la précision n'est pas le facteur limitant.
 
 ## 7. NL2SQL — génération

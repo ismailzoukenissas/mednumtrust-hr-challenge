@@ -39,7 +39,33 @@ DEFAULT_PARAMS = {"ex_margin": 0.05, "top_doc": 2, "doc_margin": 0.05, "max_tabl
                   "kind_top": 1,
                   # cross-encoder reordering of the candidate examples (level still decided by the cosine):
                   # off, it lowers the top-1 example on new wordings from 18/18 to 15/18
-                  "ex_rerank": False}
+                  "ex_rerank": False,
+                  # example search: "max" = best similarity over every vector of an example (question,
+                  # paraphrases, normalised forms); "progressive" (Datrics) = the user question normalised
+                  # by rules (<ANNEE>, <CODE_SALARIE>...) is matched against the normalised forms (N), then the
+                  # normalised form + main clause (N+M), then the expanded cloud; the first stage that reaches
+                  # the reuse threshold decides
+                  "ex_search": "max",
+                  # documentation multi-query: the question is also split on "par / et / by / per / and" and
+                  # each part searched separately (field by field)
+                  "multi_query": False}
+_CITIES = r"(?:paris|lyon|tunis|marseille|lille|bordeaux|toulouse|nantes)"
+_NORMALISE = [
+    (re.compile(r"\b(?:le |au |du )?(?:1er|\d{1,2}) (?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|"
+                r"septembre|octobre|novembre|décembre|decembre) (?:19|20)\d{2}\b", re.I), "<DATE>"),
+    (re.compile(r"\b\d{1,2}/\d{1,2}/(?:19|20)\d{2}\b"), "<DATE>"),
+    (re.compile(r"\bMNT-\d{3,5}\b", re.I), "<CODE_SALARIE>"),
+    (re.compile(r"\b(poste|offre|posting|job)\s+(?:n°\s*|numéro\s*|number\s*|#)?\d+\b", re.I), r"\1 <ID_POSTE>"),
+    (re.compile(r"\b(?:19|20)\d{2}\b"), "<ANNEE>"),
+    (re.compile(r"\b" + _CITIES + r"\b", re.I), "<VILLE>"),
+]
+
+
+def normalise_question(q: str) -> str:
+    """Rule-based version of the Datrics normalisation: parameters replaced by the KB placeholders."""
+    for pat, sub in _NORMALISE:
+        q = pat.sub(sub, q)
+    return q
 ROLE_RANK = {"employee": 0, "manager": 1, "hr_admin": 2}
 # The definition every query on a table must respect (other rules come from keywords / glossary / examples).
 # R1 (active employee) is NOT attached to `employees`: it must only be applied when the question is
@@ -88,6 +114,7 @@ class Retrieved:
     rules: list[dict] = field(default_factory=list)
     glossary: list[dict] = field(default_factory=list)
     first_person: bool = False
+    stage: str = ""                                          # example-search stage that decided (N, N+M, expanded)
 
 
 class KnowledgeBase:
@@ -103,10 +130,11 @@ class KnowledgeBase:
                  "operations", "min_role"]
         self.examples = {r[0]: dict(zip(ecols, r)) for r in conn.execute(
             f"SELECT {', '.join(ecols)} FROM kb.examples WHERE status = 'active'")}
-        rows = conn.execute("""SELECT example_id, embedding FROM kb.example_embeddings
+        rows = conn.execute("""SELECT example_id, embedding, kind FROM kb.example_embeddings
                                WHERE model = %s AND example_id IN (SELECT example_id FROM kb.examples WHERE status='active')""",
                             (tag,)).fetchall()
         self.ex_ids = np.array([r[0] for r in rows])
+        self.ex_kinds = np.array([r[2] for r in rows])
         self.ex_vecs = np.vstack([np.asarray(r[1].to_list() if hasattr(r[1], "to_list") else r[1], dtype=np.float32)
                                   for r in rows]) if rows else np.zeros((0, 1))
         rows = conn.execute("SELECT table_name, embedding, kind FROM kb.table_doc_embeddings WHERE model = %s", (tag,)).fetchall()
@@ -178,14 +206,27 @@ class KnowledgeBase:
         nq = norm_text(question)
         th = self.thresholds
         # examples: best similarity over each example's cloud
-        best = {}
-        if use_examples and len(self.ex_ids):
-            sims = self.ex_vecs @ qvec
-            for eid, s in zip(self.ex_ids, sims):
-                if exclude_examples and int(eid) in exclude_examples:
+        def best_over(vec, kinds=None):
+            out = {}
+            sims = self.ex_vecs @ vec
+            for eid, kind, s in zip(self.ex_ids, self.ex_kinds, sims):
+                if (exclude_examples and int(eid) in exclude_examples) or (kinds and kind not in kinds):
                     continue
-                best[int(eid)] = max(best.get(int(eid), -1.0), float(s))
-        ranked = sorted(best.items(), key=lambda x: -x[1])
+                out[int(eid)] = max(out.get(int(eid), -1.0), float(s))
+            return sorted(out.items(), key=lambda x: -x[1])
+
+        ranked, stage = [], "expanded"
+        if use_examples and len(self.ex_ids):
+            if self.params["ex_search"] == "progressive":
+                nq_text = normalise_question(question)
+                nvec = qvec if nq_text == question else embedder.embed([nq_text], kind="query")[0]
+                for stage, kinds, vec in (("N", {"normalized"}, nvec), ("N+M", {"normalized_main"}, nvec),
+                                          ("expanded", None, qvec)):
+                    ranked = best_over(vec, kinds)
+                    if ranked and ranked[0][1] >= th.get("reuse_p99_inter", 0.72):
+                        break
+            else:
+                ranked = best_over(qvec)
         top = ranked[0][1] if ranked else 0.0
         if self.params["ex_rerank"] and len(ranked) > 1:     # reorder the 5 nearest by the cross-encoder
             head = ranked[:5]
@@ -208,11 +249,17 @@ class KnowledgeBase:
                     scores[t] = max(scores.get(t, 0), ex["sim"])
         td = self.td_vecs @ qvec
         if p["doc_search"] == "separate":
-            for kind in p["kinds"]:
-                per = sorted(((float(s), n) for n, k, s in zip(self.td_names, self.td_kinds, td) if k == kind), reverse=True)
-                for s, n in per[:p["kind_top"]]:
-                    if s >= per[0][0] - p["doc_margin"]:
-                        scores[n] = max(scores.get(n, 0), s)
+            queries = [td]
+            if p["multi_query"]:
+                parts = [x.strip() for x in re.split(r"\b(?:par|et|by|per|and)\b", question, flags=re.I) if len(x.strip()) > 3]
+                if len(parts) > 1:
+                    queries += [self.td_vecs @ v for v in embedder.embed(parts, kind="query")]
+            for tdq in queries:
+                for kind in p["kinds"]:
+                    per = sorted(((float(s), n) for n, k, s in zip(self.td_names, self.td_kinds, tdq) if k == kind), reverse=True)
+                    for s, n in per[:p["kind_top"]]:
+                        if s >= per[0][0] - p["doc_margin"]:
+                            scores[n] = max(scores.get(n, 0), s)
         else:
             doc_best = {}
             for n, s in zip(self.td_names, td):
@@ -248,7 +295,7 @@ class KnowledgeBase:
             core = any(r["rule_id"] in CORE_RULES.get(t, ()) for t in tables)
             if kw_hit or gl_hit or core or r["rule_id"] in cited:
                 rules.append(r)
-        return Retrieved(level=level, best_sim=round(top, 4), examples=examples, candidates=ranked[:5],
+        return Retrieved(level=level, stage=stage, best_sim=round(top, 4), examples=examples, candidates=ranked[:5],
                          tables=tables, table_scores={t: round(scores.get(t, 0), 3) for t in tables},
                          added_for_join=added, rules=rules, glossary=glossary,
                          first_person=bool(FIRST_PERSON.search(question)))

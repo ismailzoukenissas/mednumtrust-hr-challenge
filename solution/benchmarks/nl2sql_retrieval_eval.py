@@ -31,6 +31,9 @@ CONFIGS = {
     "separate N/M/E, top 2": {"doc_search": "separate", "kind_top": 2, "kinds": ("name", "description", "entities")},
     "separate N/M/E/C, top 1": {"doc_search": "separate", "kind_top": 1,
                                 "kinds": ("name", "description", "entities", "connected_tables")},
+    "separate N/M/E/C + multi-query": {"doc_search": "separate", "kind_top": 1, "multi_query": True,
+                                       "kinds": ("name", "description", "entities", "connected_tables")},
+    "progressive examples (N, N+M, expanded)": {"ex_search": "progressive"},
 }
 
 
@@ -74,19 +77,28 @@ def main():
         report["tables"][name] = row
         print(f"{name:28s} " + "  ".join(f"{k}: R={v['recall']:.2f} P={v['precision']:.2f}" for k, v in row.items()))
 
-    for name, params in (("cosine", {}), ("cosine + cross-encoder", {"ex_rerank": True})):
+    for name, params in (("cosine, max over vectors", {}), ("cosine + cross-encoder", {"ex_rerank": True}),
+                         ("progressive N -> N+M -> expanded", {"ex_search": "progressive"}),
+                         ("progressive + cross-encoder", {"ex_search": "progressive", "ex_rerank": True})):
         kb = KnowledgeBase(conn, **params)
-        top1, levels = 0, {}
+        top1, levels, stages = 0, {}, {}
         misses = []
         for q, eid in hold_e:
             r = kb.retrieve(q, qvec=vec[q], role="hr_admin")
             ok = bool(r.candidates) and r.candidates[0][0] == eid
             top1 += ok
             levels[r.level] = levels.get(r.level, 0) + 1
+            stages[r.stage] = stages.get(r.stage, 0) + 1
             if not ok:
                 misses.append(f"E{eid} -> {r.candidates[0][0] if r.candidates else None}")
-        report["examples"][name] = {"top1": f"{top1}/{len(hold_e)}", "levels": levels, "misses": misses}
-        print(f"examples {name:24s} top1 {top1}/{len(hold_e)} levels {levels} misses {misses}")
+        # leave-one-out: the right example is removed, so the level should drop (no false "known question")
+        loo_levels = {}
+        for q, g, ex in loo:
+            lv = kb.retrieve(q, qvec=vec[q], role="hr_admin", exclude_examples=ex).level
+            loo_levels[lv] = loo_levels.get(lv, 0) + 1
+        report["examples"][name] = {"top1": f"{top1}/{len(hold_e)}", "levels": levels, "stages": stages,
+                                    "misses": misses, "loo_levels": loo_levels}
+        print(f"examples {name:34s} top1 {top1}/{len(hold_e)} levels {levels} stages {stages} loo {loo_levels} misses {misses}")
 
     kb = KnowledgeBase(conn)
     stored = sum(kb.exact_match(e["question"], "hr_admin") is not None for e in kb.examples.values())
