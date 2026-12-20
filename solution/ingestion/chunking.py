@@ -125,4 +125,52 @@ def chunk_fixed(ex: Extraction, locator_fn, flags: dict[int, list]) -> list[Chun
     return chunks
 
 
-STRATEGIES = {"header": chunk_header, "fixed": chunk_fixed}
+def _units(ex: Extraction) -> list[tuple[str, Block]]:
+    """Sentences of text blocks (also split on line breaks: list items); a table stays one unit."""
+    units = []
+    for b in ex.blocks:
+        if b.kind == "table":
+            units.append((b.text, b))
+            continue
+        for line in b.text.split("\n"):
+            units += [(s.strip(), b) for s in _SENT.split(line) if s.strip()]
+    return units
+
+
+def chunk_semantic(ex: Extraction, locator_fn, flags: dict[int, list], embed_fn, percentile: float = 25,
+                   strategy: str = "semantic") -> list[Chunk]:
+    """Semantic chunking (benchmark only, not used by the ingestion): consecutive units are
+    embedded, and a chunk ends where the cosine similarity between two neighbours falls below the
+    document's `percentile` of neighbour similarities (percentile breakpoint), or at MAX_WORDS.
+    Structure is ignored; the chunk is prefixed with the document title only."""
+    units = _units(ex)
+    if not units:
+        return []
+    vecs = embed_fn([u for u, _ in units])
+    sims = [float(vecs[i] @ vecs[i + 1]) for i in range(len(units) - 1)]
+    cut = sorted(sims)[max(0, int(len(sims) * percentile / 100) - 1)] if sims else 1.0
+    groups, cur, n = [], [], 0
+    for i, (u, b) in enumerate(units):
+        w = len(u.split())
+        if cur and (n + w > MAX_WORDS or sims[i - 1] <= cut):
+            groups.append(cur)
+            cur, n = [], 0
+        cur.append((u, b))
+        n += w
+    groups.append(cur)
+    chunks = []
+    for g in groups:
+        first = g[0][1]
+        blocks_in = {id(b): b for _, b in g}
+        found = [f for bid in blocks_in for f in flags.get(bid, [])]
+        kinds = {b.content_type for b in blocks_in.values()}
+        chunks.append(Chunk(
+            source_id=ex.source_id, strategy=strategy, position=len(chunks), page=first.page,
+            section_path=first.section_label, locator=locator_fn(first),
+            content=f"{ex.title}\n\n" + " ".join(u for u, _ in g),
+            content_type=(kinds.pop() if len(kinds) == 1 else "mixed"),
+            injection_flag=bool(found), injection_details=found or None))
+    return chunks
+
+
+STRATEGIES = {"header": chunk_header, "fixed": chunk_fixed}   # chunk_semantic: benchmark only (step 3)

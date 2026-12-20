@@ -255,8 +255,8 @@
   {
    "site": "Siège Paris",
    "gender": "M",
-   "n": 81,
-   "refusal_rate": 0.136,
+   "n": 85,
+   "refusal_rate": 0.141,
    "abstention_rate": 0.0
   },
   {
@@ -269,9 +269,9 @@
   {
    "site": "Centre Tunis",
    "gender": "F",
-   "n": 45,
+   "n": 48,
    "refusal_rate": 0.0,
-   "abstention_rate": 0.111
+   "abstention_rate": 0.104
   },
   {
    "site": "Siège Paris",

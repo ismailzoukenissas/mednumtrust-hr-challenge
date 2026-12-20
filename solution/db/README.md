@@ -10,6 +10,7 @@ One PostgreSQL 16 + pgvector database holds everything.
 | `docs` | documents (manifest metadata), chunks, embeddings `vector(384)` (multilingual-e5-small), extracted tables | `mnt_api` (read), `mnt_ingest` (write) |
 | `kb` | NL2SQL knowledge base (Datrics): table docs, examples, embeddings, entities, rules, glossary, thresholds | `mnt_api` (read + insert), `mnt_ingest` |
 | `app` | sessions, preferences, interactions (memory + monitoring log), feedback, eval runs | `mnt_api` |
+| `dq` | HRIS data quality (`python -m data_quality`): `data_quality_issues` (one row per anomaly), `check_results` (counts) | issues: owner only · counts and the scoped `dq.caveats()` function: `mnt_api` |
 
 `employee_private` and `app_config` have no secure view: for the bot they do not exist.
 
@@ -23,7 +24,7 @@ One PostgreSQL 16 + pgvector database holds everything.
 
 ## Init order (first start only)
 
-`init/00_extensions.sql` → `01_hris.sql` (schema + CSV) → `02_knowledge.sql` → `03_security.sql`.
+`init/00_extensions.sql` → `01_hris.sql` (schema + CSV) → `02_knowledge.sql` → `03_security.sql` → `04_proposals.sql` → `05_data_quality.sql` (04+ are also applied to an existing database by `python -m bootstrap`).
 To re-run from scratch: `docker compose down -v && docker compose up -d`.
 
 ## Test

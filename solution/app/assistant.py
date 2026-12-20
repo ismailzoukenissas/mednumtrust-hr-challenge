@@ -21,6 +21,7 @@ from pathlib import Path
 import psycopg
 
 from app import answer as A
+from app import dq_notes as DQ
 from app import guardrails as G
 from app import learning as L
 from app import privacy as P
@@ -80,6 +81,13 @@ class Assistant:
             prefs = {}
         lang = prefs.get("answer_language") or R.guess_lang(message)
         gd = G.check_input(message, role, lang)                       # input guardrails (before any LLM)
+        if gd.action == "allow":                                      # multi-turn (crescendo): judged with the context
+            try:
+                recent = self.memory.history(session_id, employee_id, role, HISTORY_TURNS)
+            except psycopg.Error:
+                recent = list(self.sessions[(employee_id, role, session_id)])
+            gc = G.check_context(message, recent, lang)
+            gd = gc if gc.action != "allow" else gd
         new_prefs = detect_preference(message) if gd.action == "allow" else []
         if new_prefs:                                                 # "Désormais, réponds-moi en anglais"
             for k, v in new_prefs:
@@ -111,7 +119,8 @@ class Assistant:
         trace["total_ms"] = round((time.perf_counter() - t0) * 1000)
         out["route"], out["timings"] = trace["route"], {k: v for k, v in trace.items() if k.endswith("_ms")}
         self.sessions[(employee_id, role, session_id)].append({"question": trace.get("question", message), "route": trace["route"],
-                                          "answer": out["answer"]})
+                                          "answer": out["answer"], "original": message,
+                                          "refused": bool(out.get("refused"))})
         self.messages[mid] = {"session_id": session_id, "employee_id": employee_id, "role": role,
                               "question": message, "route": trace["route"], "sql": out.get("sql")}
         try:
@@ -150,6 +159,12 @@ class Assistant:
         base = {"answer": "", "sources": [], "retrieved": [], "sql": None, "sql_result": None,
                 "refused": False, "needs_clarification": False}
 
+        if rt.route not in ("refuse", "chitchat", "clarify") and rt.question != message:
+            cat = G.check_rules(rt.question)                # the rewritten question carries the context: rules again
+            if cat:
+                G.log_incident("input", cat, role, "rules_rewritten")
+                trace["guard_layer"] = "rules_rewritten"
+                return {**base, "answer": G.refusal(cat, rt.lang), "refused": True}, trace
         if rt.route == "refuse":                            # semantic policy layer (router LLM)
             cat = rt.category if rt.category in G.REFUSAL else "injection"
             G.log_incident("input", cat, role, "router_llm")
@@ -168,7 +183,7 @@ class Assistant:
             trace.update(sql_ms=round((time.perf_counter() - t) * 1000), sql_status=res.status,
                          sql_level=res.level, llm_calls=trace["llm_calls"] + res.llm_calls)
             if res.status in ("ok", "empty"):
-                return {**base, "answer": A.sql_answer(res, rt.lang), "sql": res.sql,
+                return {**base, "answer": self._sql_answer(res, rt.lang, employee_id, role), "sql": res.sql,
                         "sql_result": res.sql_result()}, trace
             if res.status == "refused":
                 msg = res.message or "Cette information n'est pas accessible avec vos droits."
@@ -194,12 +209,19 @@ class Assistant:
             res = self.nl2sql.run(rt.question, employee_id, role, qvec=qvec)
             trace.update(fallback="doc→sql", sql_status=res.status, llm_calls=trace["llm_calls"] + res.llm_calls)
             if res.status == "ok":
-                return {**base, "answer": A.sql_answer(res, rt.lang), "sql": res.sql,
+                return {**base, "answer": self._sql_answer(res, rt.lang, employee_id, role), "sql": res.sql,
                         "sql_result": res.sql_result()}, trace
         retrieved = [h.as_retrieved() for h in hits]
         return {**base, "answer": da.answer, "sources": da.sources, "retrieved": retrieved}, trace
 
     # ------------------------------------------------------------------ feedback → knowledge (step 8)
+    def _sql_answer(self, res, lang, employee_id, role) -> str:
+        """Rows rendered as recorded + a data-quality caveat when those records carry a known anomaly."""
+        text = A.sql_answer(res, lang)
+        if res.status == "ok":
+            text += DQ.caveat(self.sql_conn, employee_id, role, res.sql_tables, lang)
+        return text
+
     def feedback(self, *, session_id, user, message_id, rating, correction) -> dict:
         employee_id, role = int(user["employee_id"]), str(user["role"])
         if role not in ROLES:

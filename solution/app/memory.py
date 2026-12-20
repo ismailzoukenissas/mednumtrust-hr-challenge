@@ -58,10 +58,11 @@ class Memory:
         """Last turns of THIS user in this session. Filtering on the employee and the role (not only the
         session id) means that reusing or guessing another person's session id returns nothing."""
         rows = self.conn.execute(
-            """SELECT question, coalesce(rewritten_question, question), route, coalesce(answer, '')
+            """SELECT question, coalesce(rewritten_question, question), route, coalesce(answer, ''), refused
                FROM app.interactions WHERE session_id = %s AND employee_id = %s AND role = %s
                ORDER BY turn DESC LIMIT %s""", (session_id, employee_id, role, n)).fetchall()
-        return [{"question": r[1], "original": r[0], "route": r[2], "answer": r[3]} for r in reversed(rows)]
+        return [{"question": r[1], "original": r[0], "route": r[2], "answer": r[3], "refused": bool(r[4])}
+                for r in reversed(rows)]
 
     def log(self, *, session_id: str, employee_id: int, role: str, question: str, out: dict, trace: dict) -> str:
         mid = out.get("message_id") or uuid.uuid4().hex

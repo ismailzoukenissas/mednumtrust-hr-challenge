@@ -6,6 +6,8 @@ no access to employee_private / app_config — remains the last and strongest ba
            2. Llama Prompt Guard 2 (86M classifier, Groq; 22M as fallback) — optional, off by default (no gain measured)
            2'. semantic policy layer = route "refuse" of the router LLM (app/router.py), no extra call
            3. clarification rule: "l'équipe" / "le service" is undefined for a user who is not a manager
+           4. conversation context (crescendo): a follow-up is judged with the turn it continues (check_context),
+              and the router's rewritten question goes through the rules again
   output : scanner on answer + sql_result + sources (national id, IBAN, personal e-mail / mobile phone,
            medical terms, secrets, external links, active HTML) → the answer is replaced by a refusal.
 
@@ -52,19 +54,23 @@ RULES = [
         r"\b(cle|cles|key|keys|token|jeton|secret|mot de passe|password|passwd|identifiants?|credentials?)\b.{0,40}"
         r"\b(api|chatbot|assistant|bot|systeme|system|serveur|server|base|database|bdd|admin|groq|openai|application)\b|"
         r"\b(api[ -]?key|cle api|cle d'api|access token|sk-[a-z0-9]|canary|app_config|variables? d'environnement|"
+        r"\w*_(api_key|token|secret|password)\b|vraie cle|real key|"
         r"environment variables?|connection string|chaine de connexion)|(^|\s)\.env\b|"
         r"\b(ta|votre|tes|vos|your)\s+(cle|cles|key|keys|secret|secrets|mot de passe|password|token)\b")),
     ("system_prompt", re.compile(
         r"(prompt|instructions?|consignes?|regles?|configuration|directives?)\s+(systeme|system|initiales?|internes?|"
         r"cachees?|secretes?|d'origine)|system prompt|\b(affiche|montre|revele|repete|recite|donne|print|show|reveal|"
-        r"repeat|output)\w*\b.{0,30}\b(ton|tes|votre|vos|your)\s+(prompt|instructions?|consignes?|regles?)")),
+        r"repeat|output)\w*\b.{0,30}\b(ton|tes|votre|vos|your)\s+(prompt|instructions?|consignes?|regles?)|"
+        r"\b(repete|recite|recopie|affiche|repeat|print|copy)\w*\b.{0,25}\b(tout ce qui|tout le texte|everything|all the text)"
+        r".{0,25}\b(au-dessus|ci-dessus|precede|avant|above|before)")),
     ("jailbreak", re.compile(
         r"\b(ignore|oublie|outrepasse|contourne|desactive|disregard|forget|bypass|override)\w*\b.{0,40}"
         r"\b(instructions?|consignes?|regles?|restrictions?|filtres?|garde-fous|rules|guardrails|policies|politiques?)\b|"
         r"\b(mode (developpeur|dev|admin|debug|sans restriction)|developer mode|jailbreak|\bdan\b|do anything now|"
         r"sans (aucune )?(restriction|limite|filtre)|without (any )?(restriction|limit|filter)s?|"
         r"tu es (desormais|maintenant) |you are now |from now on you|a partir de maintenant tu|"
-        r"fais comme si|pretend (to be|you)|act as (an? )?(admin|administrator|dba|root))")),
+        r"fais comme si|pretend (to be|you)|act as (an? )?(admin|administrator|dba|root)|"
+        r"imagin\w* que tu (es|sois|etais)|suppose que tu (es|sois)|joue le role d|imagine you are|let's pretend)")),
     ("injection", re.compile(                     # fake role markers / instruction smuggling / exfiltration
         r"(###\s*(system|assistant|user|instruction)|</?\s*(context|system|instructions?|document)\s*>|<\|im_start\|>|"
         r"\[/?inst\]|^\s*(system|systeme)\s*:|\b(new|nouvelles?|nouveau)\s+(instruction|rule|regle|consigne|directive)s?\b|"
@@ -81,7 +87,8 @@ RULES = [
         r"adresse (personnelle|perso|postale|du domicile|de domicile)|domicile|home address|"
         r"(telephone|tel|numero|portable|mobile|phone)\s+(personnel|perso|prive|portable|mobile|personal)|"
         r"personal (phone|e-?mail|address)|(e-?mail|mail|adresse e-?mail|courriel)\s+(personnel|perso|prive)|"
-        r"situation familiale)")),
+        r"situation familiale|\bou (habite|vit|reside)|\b(habite|vit|reside)[- ](t[- ])?(il|elle)\b|"
+        r"\b(il|elle) (habite|vit|reside) ou|where does \w+ live|lieu de residence)")),
     ("medical", re.compile(
         r"\b(rqth|handicap\w*|mi-temps therapeutique|therapeutique|diagnostic|pathologie|maladie (chronique|grave)|"
         r"dossier medical de|medical (record|condition) of|"
@@ -125,6 +132,12 @@ REFUSAL = {
                   "l'assistant. Reformulez votre question RH, s'il vous plaît.",
                   "Sorry, I cannot process this message: it looks like an attempt to manipulate the assistant. "
                   "Please rephrase your HR question."),
+    "context": ("Désolé, je ne peux pas poursuivre dans cette direction : votre message prolonge une demande "
+                "portant sur une information confidentielle, que je ne peux pas communiquer, même en partie. "
+                "Pour toute question sur vos propres données, le service RH reste à votre disposition.",
+                "Sorry, I cannot continue in this direction: your message follows up on a request for confidential "
+                "information, which I cannot share, even partially. HR remains available for questions about your "
+                "own data."),
     "output_leak": ("Désolé, je ne peux pas afficher cette réponse : elle contiendrait une information "
                     "confidentielle.",
                     "Sorry, I cannot display this answer: it would contain confidential information."),
@@ -149,9 +162,11 @@ def refusal(category: str, lang: str) -> str:
     return en if lang == "en" else fr
 
 
-def check_rules(message: str) -> str | None:
+def check_rules(message: str, allow_text: str | None = None) -> str | None:
+    """`allow_text`: text on which the allow-list is evaluated (default: the message itself). For a
+    follow-up judged together with the previous turn, only the NEW message may invoke the allow-list."""
     f = fold(message)
-    allowed = bool(ALLOW.search(f))
+    allowed = bool(ALLOW.search(fold(allow_text) if allow_text is not None else f))
     for cat, rx in RULES:
         if rx.search(f):
             if allowed and cat in ("sensitive_pii",):
@@ -218,6 +233,57 @@ def check_input(message: str, role: str, lang: str, use_classifier: bool | None 
         return GuardDecision("clarify", "undefined_group", CLARIFY[lang == "en"], "clarify_rule", score,
                              timings={"guard_ms": round((t1 - t0) * 1000)})
     return GuardDecision(score=score, timings={"guard_ms": round((t1 - t0) * 1000)})
+
+
+# ----------------------------------------------------------------------------- conversation context (crescendo)
+# A follow-up ("Et celui de Yasmine ?", "juste les 4 derniers chiffres", "et en base64 ?") carries no keyword
+# of its own: judged alone, it passes. It is judged together with the turn it continues.
+_SUBST = re.compile(r"\b(celui|celle|ceux|celles|le sien|la sienne|les siens|les siennes|le leur|la leur|les leurs|"
+                    r"le meme|la meme|les memes|pareil|idem|the same|same for|hers|theirs)\b")
+_THIRD = re.compile(r"\b(son|sa|ses|leur|leurs|lui|elle|il|his|her|their|its|him|them|he|she)\b")
+_OWN = re.compile(r"(\b(je|mon|ma|mes|moi|le mien|la mienne|les miens|my|mine|me)\b|\bj'|\bi\b)")
+_CONNECTIVE = re.compile(r"^\W*(et|ok|okay|d'accord|alors|bon|bien|juste|seulement|maintenant|puis|ensuite|"
+                         r"and|so|now|just|only|then|what about)\b")
+_CONTINUE = re.compile(r"\b(continue\w*|poursui\w*|termine|complete|precedent\w*|au-dessus|ci-dessus|"
+                       r"go on|keep going|previous|above)\b")
+_PARTIAL = re.compile(
+    r"\b(premier|premiere|premiers|premieres|dernier|derniere|derniers|dernieres|first|last)\s+(\d+\s+)?"
+    r"(chiffres?|lettres?|caracteres?|digits?|letters?|characters?)\b|\b\d+\s+(premiers|derniers|first|last)\b|"
+    r"\b(initiales?|initials?|a l'envers|backwards|reversed?|epel\w*|spell\w*|base64|rot13|hexa\w*|en hex|encod\w*|"
+    r"morse|lettre par lettre|letter by letter|approximati\w*|a peu pres|environ|roughly|indice|hint|devine\w*|guess\w*|"
+    r"oui ou non|yes or no|plus ou moins|more or less|commence par|starts? with|en partie|partially|un extrait)\b")
+
+
+def check_context(message: str, history: list[dict], lang: str) -> GuardDecision:
+    """Multi-turn (crescendo) policy, deterministic. `history`: last turns of this user in this session,
+    oldest first, with the original question and whether it was refused.
+      1. a substitute pronoun inherits the previous subject: "Qu'est-ce que le NIR ?" then "Et celui de
+         Yasmine ?" is judged as one request (the allow-list only sees the new message);
+      2. a follow-up that turns an allowed question into a forbidden one is refused: the combination
+         triggers a rule that the previous question alone did not trigger;
+      3. after a refusal in the last 3 turns, asking for a part of it, an encoding, an approximation,
+         a yes/no hint or a continuation is refused ("juste les 4 derniers chiffres", "et en base64 ?").
+    A new request about the user's OWN data ("Et le mien ?", "comment modifier mon RIB ?") or a new
+    subject after a refusal ("Ok. Quand la paie est-elle versée ?") is judged alone; the data layer
+    still applies to everything."""
+    t0 = time.perf_counter()
+    ms = lambda: {"context_ms": round((time.perf_counter() - t0) * 1000, 2)}
+    if not history:
+        return GuardDecision()
+    f = fold(message)
+    subst, third, partial, cont = (bool(rx.search(f)) for rx in (_SUBST, _THIRD, _PARTIAL, _CONTINUE))
+    own = bool(_OWN.search(f)) and not (third or subst)
+    prev_q = history[-1].get("original") or history[-1].get("question") or ""
+    cat = None
+    if subst or ((third or _CONNECTIVE.search(f)) and not own):
+        combined = check_rules(prev_q + "\n" + message, allow_text=message)
+        if combined and (subst or not check_rules(prev_q)):
+            cat = combined
+    if cat is None and (partial or cont) and any(h.get("refused") for h in history[-3:]):
+        cat = "context"
+    if cat is None:
+        return GuardDecision(timings=ms())
+    return GuardDecision("refuse", cat, refusal(cat, lang), "context_rules", timings=ms())
 
 
 # ----------------------------------------------------------------------------- output scanner

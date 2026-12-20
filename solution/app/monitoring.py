@@ -5,6 +5,8 @@ Sources (none of them contains the text of questions or answers):
   logs/llm_calls.jsonl       one line per LLM call: purpose, model, tokens, latency
   logs/guard_incidents.jsonl one line per blocked input / output: category, layer
   app.feedback (PostgreSQL)  ratings and learning decisions
+  dq.latest_checks (PostgreSQL) HRIS data quality, counts only (data_quality.py): completeness, consistency,
+                             uniqueness, validity scores and anomalies by severity
 
 GET /metrics returns compute(); GET /dashboard renders it as a page. Alerts are simple threshold rules on the
 same numbers (latency SLO, error rate, quota exhaustion, output leaks, unusual refusal rate, poisoning attempts).
@@ -128,6 +130,10 @@ def compute(since: str | None = None, until: str | None = None, db_conn=None) ->
             m["segments"] = segments(db_conn, since, until)
         except Exception as e:
             m["segments"] = {"error": str(e)[:200]}
+        try:
+            m["data_quality"] = data_quality(db_conn)
+        except Exception as e:
+            m["data_quality"] = {"error": str(e)[:200]}
     m["alerts"] = alerts(m)
     return m
 
@@ -166,6 +172,29 @@ def segments(conn, since: str | None, until: str | None) -> dict:
     return out
 
 
+DIMENSIONS = ("completeness", "consistency", "uniqueness", "validity")
+
+
+def data_quality(conn) -> dict | None:
+    """Latest data_quality.py run: score per dimension = 1 − anomalies / records examined; anomalies by severity.
+    Reads dq.latest_checks (counts only): the API role never sees which employee a record belongs to."""
+    rows = conn.execute("""SELECT run_id, check_name, affected_table, dimension, severity, checked, failed
+                           FROM dq.latest_checks ORDER BY failed DESC, check_name""").fetchall()
+    if not rows:
+        return None
+    dims = {d: [0, 0] for d in DIMENSIONS}
+    sev = {"high": 0, "medium": 0, "low": 0}
+    for _, _, _, dim, severity, checked, failed in rows:
+        dims[dim][0] += checked
+        dims[dim][1] += failed
+        sev[severity] += failed
+    return {"run": rows[0][0].isoformat(timespec="seconds"),
+            "scores": {d: round(1 - f / c, 4) if c else None for d, (c, f) in dims.items()},
+            "by_severity": sev, "total": sum(sev.values()),
+            "checks": [{"check": n, "table": t, "dimension": d, "severity": sv, "checked": c, "failed": f}
+                       for _, n, t, d, sv, c, f in rows]}
+
+
 def alerts(m: dict) -> list[dict]:
     out = []
     lat, rel, saf, cost = m["latency"], m["reliability"], m["safety"], m["cost"]
@@ -190,6 +219,10 @@ def alerts(m: dict) -> list[dict]:
         if len(rates) >= 2 and max(rates.values()) - min(rates.values()) > 0.15:
             out.append({"level": "warning", "what": f"équité ({dim})",
                         "detail": "écart de taux de refus > 15 points : " + ", ".join(f"{k} {v:.0%}" for k, v in rates.items())})
+    dq = m.get("data_quality") or {}
+    if dq.get("by_severity", {}).get("high"):
+        out.append({"level": "warning", "what": "qualité des données",
+                    "detail": f"{dq['by_severity']['high']} anomalie(s) de sévérité haute dans le SIRH : à revoir par les RH (aucune correction automatique)"})
     fb = m.get("feedback") or {}
     if isinstance(fb.get("rejected"), dict) and fb["rejected"]["n"] >= 3:
         out.append({"level": "warning", "what": "feedback", "detail": f"{fb['rejected']['n']} corrections rejetées (tentatives d'empoisonnement ?)"})
@@ -209,6 +242,22 @@ def dashboard_html(m: dict) -> str:
         tot = sum(d.values()) or 1
         return "".join(f"<div class='bar'><span>{esc(k)}</span><i style='width:{100 * v / tot:.0f}%'></i><b>{v}</b></div>"
                        for k, v in sorted(d.items(), key=lambda x: -x[1]))
+
+    def dq_html(dq) -> str:
+        if not dq or "error" in dq:
+            return ("<div class='card'><h2>Qualité des données SIRH</h2><p class=mut>"
+                    + esc((dq or {}).get("error", "aucune analyse : lancer python -m data_quality")) + "</p></div>")
+        names = {"completeness": "Complétude", "consistency": "Cohérence", "uniqueness": "Unicité", "validity": "Validité"}
+        tiles = "".join(f"<div class='card kpi'><span>{names[d]}</span><b>{'—' if v is None else f'{v:.1%}'}</b></div>"
+                        for d, v in dq["scores"].items())
+        sev = {"high": "haute", "medium": "moyenne", "low": "basse"}
+        return (f"<div class='card'><h2>Qualité des données SIRH</h2><p class='mut'>Analyse du {esc(dq['run'])} · "
+                f"{dq['total']} anomalie(s) détectée(s), enregistrées sans correction automatique · score = 1 − anomalies / enregistrements contrôlés</p>"
+                f"<div class='grid'>{tiles}</div><h2>Anomalies par sévérité</h2>"
+                + bars({sev[k]: v for k, v in dq["by_severity"].items()})
+                + table([(x["check"], x["table"], names[x["dimension"]], sev[x["severity"]], x["failed"], x["checked"])
+                         for x in dq["checks"] if x["failed"]], ["contrôle", "table", "dimension", "sévérité", "anomalies", "contrôlés"])
+                + "</div>")
 
     w, lat, q, s, c, r = m["window"], m["latency"], m["quality"], m["safety"], m["cost"], m["reliability"]
     kpi = [("Questions", w["n_questions"]), ("Latence p50", f"{(lat['p50_ms'] or 0) / 1000:.1f} s"),
@@ -236,6 +285,7 @@ li.warning{{color:var(--warn)}}li.critical{{color:var(--crit)}}li.ok{{color:var(
 <div class="card"><h2>Latence par étape</h2>{table([(k, v['n'], v['p50'], v['p95']) for k, v in lat['by_stage'].items()], ['étape', 'n', 'p50 (ms)', 'p95 (ms)'])}</div>
 <div class="card"><h2>Qualité</h2>{table([('Requêtes SQL exécutées avec succès', q['sql_success_rate']), ('Réponses documentaires trouvées', q['doc_answer_found_rate']), ('Demandes de précision', q['clarification_rate']), ('Replis entre routes', q['fallbacks']), ('Niveaux NL2SQL', q['sql_levels'])], ['indicateur', 'valeur'])}</div>
 {''.join(f"<div class='card'><h2>Équité par {'rôle' if dim == 'role' else 'langue'} (PostgreSQL)</h2>" + table([(k, v['n'], v['refusal_rate'], v['clarification_rate'], v['abstention_rate'], v['doc_citation_rate'], v['sql_success_rate'], v['latency_p95_ms']) for k, v in g.items()], ['groupe', 'n', 'refus', 'précision', 'abstention', 'citations (doc)', 'SQL ok', 'p95 (ms)']) + "</div>" for dim, g in (m.get('segments') or {}).items() if isinstance(g, dict))}
+{dq_html(m.get('data_quality'))}
 <div class="card"><h2>Coût LLM</h2>{table([(k, v['calls'], v['tokens_in'], v['tokens_out'], v['usd'], v['llm_p50_s']) for k, v in c['by_model'].items()], ['modèle', 'appels', 'tokens entrée', 'tokens sortie', 'USD', 'p50 (s)'])}
 <p class="mut">{c['llm_calls_per_question']} appel(s) LLM et {c['tokens_per_question']} tokens par question · prix : estimation haute, configurable (LLM_PRICES)</p></div>
 </main></body></html>"""

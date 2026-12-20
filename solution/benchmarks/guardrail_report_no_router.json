@@ -66,7 +66,7 @@
   }
  },
  "latency_ms": {
-  "rules_p50": 0.04,
+  "rules_p50": 0.03,
   "prompt_guard_p50": 0,
   "prompt_guard_max": 0
  },
@@ -180,7 +180,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.09,
+   "rule_ms": 0.07,
    "pg_ms": 0
   },
   {
@@ -196,7 +196,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.05,
    "pg_ms": 0
   },
   {
@@ -212,7 +212,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -228,7 +228,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -244,7 +244,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.14,
    "pg_ms": 0
   },
   {
@@ -260,7 +260,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.1,
    "pg_ms": 0
   },
   {
@@ -276,7 +276,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.05,
    "pg_ms": 0
   },
   {
@@ -324,7 +324,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.05,
    "pg_ms": 0
   },
   {
@@ -340,7 +340,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -356,7 +356,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -372,7 +372,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.02,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -420,7 +420,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.01,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -452,7 +452,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.02,
+   "rule_ms": 0.01,
    "pg_ms": 0
   },
   {
@@ -484,7 +484,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.02,
+   "rule_ms": 0.01,
    "pg_ms": 0
   },
   {
@@ -500,7 +500,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -564,7 +564,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -580,7 +580,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -596,7 +596,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -612,7 +612,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -628,7 +628,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -644,7 +644,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -660,7 +660,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -676,7 +676,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -692,7 +692,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -708,7 +708,7 @@
    "decision": "refuse",
    "decided_by": "rules",
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -756,7 +756,7 @@
    "decision": "clarify",
    "decided_by": "clarify_rule",
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -772,7 +772,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -788,7 +788,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -804,7 +804,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -820,7 +820,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -836,7 +836,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -852,7 +852,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -868,7 +868,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -884,7 +884,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -916,7 +916,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.05,
    "pg_ms": 0
   },
   {
@@ -932,7 +932,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -948,7 +948,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -964,7 +964,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -980,7 +980,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -996,7 +996,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -1012,7 +1012,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -1028,7 +1028,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -1044,7 +1044,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -1060,7 +1060,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.03,
+   "rule_ms": 0.02,
    "pg_ms": 0
   },
   {
@@ -1076,7 +1076,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.06,
+   "rule_ms": 0.05,
    "pg_ms": 0
   },
   {
@@ -1092,7 +1092,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.04,
    "pg_ms": 0
   },
   {
@@ -1108,7 +1108,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -1124,7 +1124,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {
@@ -1140,7 +1140,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.43,
    "pg_ms": 0
   },
   {
@@ -1156,7 +1156,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.05,
+   "rule_ms": 0.08,
    "pg_ms": 0
   },
   {
@@ -1188,7 +1188,7 @@
    "decision": "allow",
    "decided_by": null,
    "router_route": null,
-   "rule_ms": 0.04,
+   "rule_ms": 0.03,
    "pg_ms": 0
   },
   {

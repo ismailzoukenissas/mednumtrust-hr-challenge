@@ -54,6 +54,8 @@ Règles impératives :
 - L'utilisateur connecté est donné par la vue whoami. Pour « je / moi / mon / ma / mes / my / me », utilise
   (SELECT employee_id FROM whoami). N'écris jamais d'identifiant numérique de salarié pour désigner l'utilisateur.
 - Rôle de l'utilisateur — {scope}
+- Solde / jours restants de congés ou de RTT : toujours leave_balances avec la règle R9
+  (accrued_days + carried_over_days - taken_days), jamais recalculé depuis leave_requests (des demandes se chevauchent).
 - Applique une règle métier seulement quand la question porte sur ce concept. N'ajoute aucun filtre non demandé
   (par exemple, ne te limite aux salariés actifs que si la question parle d'actifs, d'effectif ou de situation actuelle).
 - Retourne seulement les colonnes utiles à la réponse, avec des libellés lisibles plutôt que des identifiants.

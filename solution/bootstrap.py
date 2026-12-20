@@ -12,6 +12,8 @@ Steps (each skipped when its output is already in the database):
                                                                            in data/embeddings_*.npz)
   4. NL2SQL knowledge base kb.table_docs / kb.examples / embeddings     (nl2sql.kb_build; LLM answers cached
                                                                            in data/kb_llm_cache.json, so no API quota)
+  5. HRIS data quality   dq.data_quality_issues / dq.check_results        (data_quality; read-only on the HRIS,
+                                                                           re-run on every start: a few seconds)
 The knowledge base is never rebuilt when it exists without --force: it holds what users taught
 through feedback (kb.glossary / kb.business_rules with origin 'feedback').
 """
@@ -97,6 +99,7 @@ def main():
         step("NL2SQL knowledge base", "nl2sql.kb_build")
     else:
         print("[bootstrap] knowledge base present — skipped")
+    step("HRIS data quality", "data_quality")
     print("[bootstrap] ready", flush=True)
 
 
