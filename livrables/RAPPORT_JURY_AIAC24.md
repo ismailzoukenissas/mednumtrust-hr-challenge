@@ -2,7 +2,7 @@
 
 **Un assistant RH qui répond à partir du SIRH et des documents internes, avec les droits de chacun appliqués dans la base de données.**
 
-MedNumTrust · HackShield Graduate Hackathon 2026  
+Hackathon organisé par **AXA** · MedNumTrust · HackShield Graduate Hackathon 2026  
 **Équipe AIAC-24**  
 Ismail Zoukeni · Mustapha Fadad  
 Académie Internationale de l'Aviation Civile  
