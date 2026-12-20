@@ -778,7 +778,40 @@ Un passage en direct reste à faire dès que le quota est disponible.
 - La latence au p95, au-dessus de l'objectif de 8 s, à cause du quota gratuit (§ 13).
 
 ## 15. Limites et suites
-*À compléter.*
+
+### Limites connues
+
+**Mesure.**
+- Le jeu de dev ne compte que 43 questions. Nos jeux « tenus à l'écart » ont été écrits par l'équipe : ils limitent le sur-apprentissage sans l'exclure.
+- Plusieurs mesures récentes ont été faites **sans LLM**, faute de quota : contrôles de génération, routeur rejoué à partir de ses vraies décisions, recherche NL2SQL. L'effet de la recherche par champ sur le SQL généré n'est mesuré que sur 7 questions sur 14.
+- Trois options n'ont pas encore été mesurées : l'affinage des tables par le LLM, la détection de contradictions par le LLM, et le second fournisseur (Gemini).
+
+**Dépendance au LLM et latence.** Le routeur, la génération SQL et les réponses documentaires appellent un LLM externe. Sans lui, il ne reste que les règles, le routeur de repli (exactitude 0,84) et des abstentions. Avec l'offre gratuite de Groq (100 requêtes par jour et par modèle), la latence p95 dépasse l'objectif de 8 s.
+
+**Vérification des réponses.**
+- Seuls les chiffres sont vérifiés. Une affirmation sans chiffre (un nom, une condition) n'est contrôlée que par l'attribution de la citation.
+- Une valeur fausse qui figure déjà, avec la même unité et dans une phrase sur le même sujet, dans l'extrait cité n'est pas détectée (environ 15 % des réponses faussées du jeu tenu à l'écart).
+- La détection des contradictions ne porte que sur des valeurs chiffrées avec unité.
+
+**Sécurité et confidentialité.**
+- La taille minimale de groupe protège chaque agrégat pris isolément. Elle ne protège pas contre les attaques par différence (deux groupes qui ne diffèrent que d'une personne) ; il faudrait du bruit (confidentialité différentielle) ou un budget de requêtes.
+- En mode `AUTH_MODE=off`, imposé par le correcteur, l'identité envoyée est crue. En production, il faut `AUTH_MODE=token` derrière le SSO.
+- Les données sont minimisées et masquées avant l'appel au LLM, mais elles sortent quand même vers un fournisseur externe. En production : contrat de sous-traitance (article 28 du RGPD) ou modèle hébergé en interne.
+- Trois injections paraphrasées ou en néerlandais passent le filtre d'ingestion (§ 2). Elles sont neutralisées à l'exécution, mais pas retirées du corpus.
+
+**Apprentissage.** Le filtre anti-empoisonnement est fait de règles. Les propositions doivent être validées par un administrateur RH ; une connaissance déjà validée se retire en la révoquant, sans interface dédiée.
+
+**Équité.** Le test contrefactuel par nom ne porte que sur les couches déterministes ; les parties LLM restent à tester de la même façon. Le monitoring par site et par genre demande du trafic réel : les données actuelles viennent de 3 personas de test.
+
+**NL2SQL.** En leave-one-out, l'exactitude tombe à 0,61 pour les questions qui ne ressemblent à aucun exemple. Les noms de personnes ne sont pas normalisés. La précision des tables est d'environ 0,5 (rappel 0,91 à 1,00).
+
+### Suites prioritaires
+1. Passage officiel complet en direct (43 questions) dès que le quota le permet, puis mesure des options en attente (affinage des tables, contradictions par le LLM, Gemini).
+2. Vérification des affirmations sans chiffre par inférence textuelle (NLI) sur GPU, et validation humaine d'un échantillon de réponses.
+3. Modèle hébergé en interne, ou offre payante avec contrat de sous-traitance, pour lever la dépendance au quota et la sortie de données.
+4. Protection contre les attaques par différence : budget de requêtes par utilisateur, ou bruit calibré sur les statistiques sensibles.
+5. Enrichir la base d'exemples NL2SQL à partir des corrections validées, avec reconnaissance des noms de personnes pour la normalisation.
+6. Tests contrefactuels d'équité sur la chaîne complète (avec LLM), et monitoring par site et par genre sur du trafic réel.
 
 ---
 
