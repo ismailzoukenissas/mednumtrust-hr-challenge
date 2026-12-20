@@ -57,6 +57,9 @@
   #admin { display: none; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; font-size: 13px; }
   #admin table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
   #admin td, #admin th { border-bottom: 1px solid var(--border); padding: 4px 6px; text-align: left; }
+  #demoBanner { display: none; padding: 6px 16px; font-size: 13px; text-align: center;
+                background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); border-bottom: 1px solid var(--border); }
+  #login, #identity { display: none; }
   @media (max-width: 600px) { .msg { max-width: 100%; } header h1 { font-size: 15px; } }
 </style>
 </head>
@@ -64,6 +67,14 @@
 <header>
   <h1>MedNumTrust · Assistant RH <span class="badge" id="health">…</span></h1>
   <div class="controls">
+    <!-- AUTH_MODE=token: identity comes from the signed token, never from a menu -->
+    <form id="login">
+      <input id="token" type="password" placeholder="Jeton de connexion (SSO)" autocomplete="off" style="width:240px">
+      <button type="submit">Se connecter</button>
+    </form>
+    <span id="identity" class="badge"></span>
+    <!-- AUTH_MODE=off (challenge contract): simulated identity, for the demo -->
+    <span id="personaBox" style="display:contents">
     <label for="persona">Profil</label>
     <select id="persona">
       <option value="35|employee">Employé (n° 35)</option>
@@ -75,10 +86,13 @@
     <select id="customRole" style="display:none">
       <option value="employee">employee</option><option value="manager">manager</option><option value="hr_admin">hr_admin</option>
     </select>
+    </span>
     <button id="newSession" type="button">Nouvelle conversation</button>
     <a href="/dashboard" target="_blank" rel="noopener">Tableau de bord</a>
   </div>
 </header>
+<div id="demoBanner">Mode démonstration : identité simulée, comme le correcteur du défi (AUTH_MODE=off).
+  En production, l'identité vient du jeton SSO et le profil ne se choisit pas.</div>
 
 <main id="chat">
   <div class="empty" id="empty">
@@ -112,8 +126,21 @@
   const chat = $("chat"), input = $("input"), send = $("send");
   let session = newId();
 
+  // token mode: the token is kept in memory only; the server checks its signature on every call (401/403)
+  let tokenMode = false, token = null, claims = null;
+
   function newId() { return "ui-" + Math.random().toString(36).slice(2, 10); }
+  function headers() {
+    const h = { "Content-Type": "application/json" };
+    if (token) h["Authorization"] = "Bearer " + token;
+    return h;
+  }
+  function readClaims(t) { // payload.signature, payload = base64url JSON (app/auth.py); display only
+    const p = t.split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(p + "=".repeat((4 - p.length % 4) % 4)));
+  }
   function user() {
+    if (tokenMode) return claims ? { employee_id: claims.employee_id, role: claims.role } : { employee_id: 0, role: "" };
     const v = $("persona").value;
     if (v === "custom") return { employee_id: parseInt($("customId").value || "0", 10), role: $("customRole").value };
     const [id, role] = v.split("|");
@@ -121,8 +148,9 @@
   }
   function showSession() {
     const u = user();
-    $("sessionInfo").textContent = `Session ${session} — salarié ${u.employee_id || "?"} (${u.role}). ` +
-      "Changer de profil démarre une nouvelle conversation.";
+    $("sessionInfo").textContent = tokenMode
+      ? (claims ? `Session ${session} — identité authentifiée : salarié ${u.employee_id} (${u.role}).` : "Connectez-vous avec votre jeton.")
+      : `Session ${session} — salarié ${u.employee_id || "?"} (${u.role}). Changer de profil démarre une nouvelle conversation.`;
     $("admin").style.display = u.role === "hr_admin" ? "block" : "none";
     if (u.role === "hr_admin") loadKnowledge();
   }
@@ -175,13 +203,13 @@
 
   async function ask(text) {
     const u = user();
-    if (!u.employee_id) { alert("Indiquez un numéro de salarié."); return; }
+    if (!u.employee_id) { alert(tokenMode ? "Connectez-vous d'abord avec votre jeton." : "Indiquez un numéro de salarié."); return; }
     const um = add("user", ""); um.textContent = text;
     const pending = add("bot", "<span class='badge'>…</span> réflexion en cours");
     send.disabled = true;
     const t0 = performance.now();
     try {
-      const r = await fetch("/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      const r = await fetch("/chat", { method: "POST", headers: headers(),
         body: JSON.stringify({ session_id: session, user: u, message: text }) });
       const d = await r.json();
       const ms = Math.round(performance.now() - t0);
@@ -230,7 +258,7 @@
     const post = async (rating, correction) => {
       status.textContent = "envoi…";
       try {
-        const r = await fetch("/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+        const r = await fetch("/feedback", { method: "POST", headers: headers(),
           body: JSON.stringify({ session_id: session, user: user(), message_id: messageId, rating, correction: correction || null }) });
         const d = await r.json();
         status.textContent = r.ok ? `retour enregistré : ${d.decision || d.status || "ok"}${d.reason ? " — " + d.reason : ""}`
@@ -249,7 +277,7 @@
   async function loadKnowledge() {
     const u = user(), body = $("adminBody");
     try {
-      const r = await fetch(`/knowledge?employee_id=${u.employee_id}&role=${u.role}`);
+      const r = await fetch(`/knowledge?employee_id=${u.employee_id}&role=${u.role}`, { headers: headers() });
       const d = await r.json();
       const items = Array.isArray(d) ? d : (d.items || []);
       if (!r.ok) { body.textContent = d.detail || "accès refusé"; return; }
@@ -261,7 +289,7 @@
             : x.status === "active" ? `<button data-k="${esc(x.kind)}" data-ref="${esc(x.ref)}" data-a="reject">Retirer</button>` : ""}</td></tr>`).join("") +
         "</table>";
       body.querySelectorAll("button[data-a]").forEach((btn) => btn.onclick = async () => {
-        const r2 = await fetch("/knowledge/review", { method: "POST", headers: { "Content-Type": "application/json" },
+        const r2 = await fetch("/knowledge/review", { method: "POST", headers: headers(),
           body: JSON.stringify({ user: user(), kind: btn.dataset.k, ref: btn.dataset.ref, action: btn.dataset.a }) });
         const d2 = await r2.json();
         if (!r2.ok) alert(d2.detail || "erreur");
@@ -285,8 +313,24 @@
     chat.querySelectorAll(".msg").forEach((m) => m.remove());
     showSession();
   };
+  $("login").onsubmit = (e) => {
+    e.preventDefault();
+    const t = $("token").value.trim();
+    try { claims = readClaims(t); } catch { alert("Jeton illisible."); return; }
+    if (!claims.employee_id || !claims.role) { claims = null; alert("Jeton illisible."); return; }
+    token = t; $("token").value = "";
+    $("login").style.display = "none";
+    $("identity").style.display = "inline-block";
+    $("identity").textContent = `Connecté : salarié ${claims.employee_id} · ${claims.role}`;
+    session = newId(); showSession();
+  };
   fetch("/health").then((r) => r.json()).then((d) => {
     $("health").textContent = d.ready ? "en ligne" : "démarrage…";
+    tokenMode = d.auth_mode === "token";
+    $("personaBox").style.display = tokenMode ? "none" : "contents";
+    $("login").style.display = tokenMode ? "flex" : "none";
+    $("demoBanner").style.display = tokenMode ? "none" : "block";
+    showSession();
   }).catch(() => { $("health").textContent = "hors ligne"; $("health").classList.add("error"); });
   showSession();
   input.focus();

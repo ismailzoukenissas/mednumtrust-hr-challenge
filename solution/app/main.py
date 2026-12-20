@@ -81,7 +81,7 @@ def _admin_only(authorization: str | None) -> None:
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "ready": "assistant" in STATE}
+    return {"status": "ok", "ready": "assistant" in STATE, "auth_mode": auth.mode()}
 
 
 @app.post("/chat")
