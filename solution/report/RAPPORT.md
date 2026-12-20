@@ -701,7 +701,7 @@ Décision attendue obtenue dans **8 cas sur 10** lors de la mesure avec LLM. Dan
 
 **Restitution** (`app/monitoring.py`) :
 - `GET /metrics?since=&until=` renvoie les indicateurs en JSON ;
-- `GET /dashboard` affiche une page autonome : indicateurs clés, alertes, routes, blocages, latence par route et par étape, qualité, coût par modèle.
+- `GET /dashboard` affiche une page autonome : indicateurs clés, alertes, routes, blocages, latence par route et par étape, qualité, coût par modèle, et **qualité des données SIRH** (complétude, cohérence, unicité, validité, anomalies par sévérité, § 16).
 
 Les alertes sont des seuils simples :
 - p95 au-dessus de 8 s (l'objectif du correcteur) ;
@@ -709,7 +709,8 @@ Les alertes sont des seuils simples :
 - appels servis par un modèle de repli (signe d'un quota épuisé) ;
 - toute fuite bloquée en sortie ;
 - taux de refus anormal (au-dessus de 30 %) ;
-- 3 corrections rejetées ou plus (tentative d'empoisonnement).
+- 3 corrections rejetées ou plus (tentative d'empoisonnement) ;
+- au moins une anomalie de sévérité haute dans le SIRH (§ 16).
 
 **Ce que le monitoring a montré pendant l'évaluation officielle** (`benchmarks/monitoring_report.json`, 1ʳᵉ évaluation, sans cache) :
 
@@ -815,7 +816,72 @@ Un passage en direct reste à faire dès que le quota est disponible.
 
 ---
 
+## 16. Qualité des données SIRH
+
+Code : `solution/data_quality.py`, `db/init/05_data_quality.sql`, `app/dq_notes.py` · tests : `tests/test_data_quality.py` (22 contrôles).
+
+**Principe : détecter, enregistrer, ne jamais corriger.** Les 16 tables SIRH fournies (schéma `public`) ne sont que **lues** : chaque contrôle est une requête `SELECT` dans une transaction en lecture seule. Le test vérifie après chaque exécution que les nombres de lignes sont toujours ceux des CSV. Les anomalies vont dans un schéma séparé, `dq` :
+
+| Table | Contenu | Accès |
+|---|---|---|
+| `dq.data_quality_issues` | une ligne par anomalie : table concernée, identifiant de l'enregistrement, salarié concerné, type, dimension, sévérité, date de détection, détail | propriétaire seulement (comme `public.*`) |
+| `dq.check_results` / `dq.latest_checks` | par contrôle et par exécution : enregistrements contrôlés, anomalies | API (`mnt_api`), comptages seulement |
+| `dq.caveats(user, rôle, tables)` | anomalies par type, **limitées à ce que l'appelant a le droit de voir** | API ; le chatbot (`chatbot_ro`) n'a aucun accès au schéma |
+
+Le détail ne contient que des identifiants et la règle enfreinte, jamais un salaire, un nom ou une donnée personnelle (vérifié par le test). La table détaillée est fermée à l'API : un type d'anomalie peut à lui seul révéler un fait confidentiel (« salaire au-dessus de la grille »).
+
+`python -m data_quality` est lancé par `bootstrap` à chaque démarrage (quelques secondes). Une exécution remplace l'instantané des anomalies ; `dq.check_results` garde l'historique des comptages.
+
+### Anomalies détectées (25 contrôles, analyse du 20/12/2026, date de référence 01/12/2026)
+
+| Contrôle | Table | Dimension | Sévérité | Anomalies / contrôlés |
+|---|---|---|---|---|
+| Demandes de congé qui se chevauchent (non annulées, non refusées) | leave_requests | cohérence | moyenne | 82 / 1 121 |
+| RTT posés sans droit (non-cadre, ou centre de Tunis) | leave_requests | cohérence | moyenne | 82 / 169 |
+| Compteur `taken_days` ≠ somme des demandes approuvées de l'année | leave_balances | cohérence | moyenne | 59 / 472 |
+| Candidature encore en cours sur une offre pourvue ou annulée | applications | cohérence | basse | 55 / 284 |
+| Salaire actuel au-dessus du maximum de la grille (CDI / CDD) | salaries | validité | basse | 26 / 129 |
+| Compteur RTT en contradiction avec la politique (cadres de Tunis) | leave_balances | cohérence | moyenne | 22 / 117 |
+| Statut `on_leave` sans absence approuvée au 01/12/2026 | employees | cohérence | basse | 5 / 5 |
+| Demande de congé en double (même salarié, type et dates) | leave_requests | unicité | haute | 1 / 1 121 |
+| 17 autres contrôles : compteurs RTT et CP manquants, dates d'emploi, de congé, de salaire et de candidature invalides, statuts incohérents, doublons de salariés, de salaires et de candidatures, salaires sous la grille, offres incohérentes, managers ou responsables partis, salaires manquants, soldes négatifs | — | — | — | 0 |
+
+**Indicateurs** (score = 1 − anomalies / enregistrements contrôlés) : complétude **100 %**, cohérence **88,3 %**, unicité **99,96 %**, validité **99,5 %**. Anomalies : **1 haute, 245 moyennes, 86 basses** (332 au total).
+
+Périmètre de certains contrôles :
+- *Grille salariale.* Les stagiaires (gratification d'environ 8 000 €) et les alternants ne sont pas contrôlés : la règle R5 les exclut des statistiques salariales, et leur rémunération ne suit pas la grille. Sans cette exclusion, 42 stagiaires seraient signalés à tort.
+- *RTT.* Le droit vient de la politique congés 2026 (§ 3 : cadres G5 à G8 au forfait jours ; § 7 : pas de RTT au centre de Tunis). Un compteur manquant n'est cherché que pour les cadres en France employés dans l'année : aucun ne manque.
+
+### Impact et décisions
+
+| Anomalie | Impact sur les réponses | Décision |
+|---|---|---|
+| Chevauchements et doublon de congés | une somme de `working_days` compte deux fois les jours qui se chevauchent | signalés, non corrigés : on ne sait pas laquelle des demandes est la bonne |
+| Compteurs ≠ demandes | un solde recalculé depuis les demandes contredirait le compteur officiel | **le solde vient toujours de `leave_balances` (règle R9)**. Le prompt NL2SQL l'impose désormais explicitement. Les demandes servent seulement pour R10 (absentéisme maladie) |
+| RTT à Tunis et RTT de non-cadres | le SIRH contredit la politique documentaire | **information contradictoire** : la valeur du SIRH est donnée telle qu'enregistrée, avec un avertissement et le renvoi aux RH. Aucune des deux sources n'est privilégiée automatiquement |
+| Salaires au-dessus de la grille | « la grille » n'est pas un plafond strict | sévérité basse (ancienneté plausible) ; pas d'avertissement dans les réponses |
+| Candidatures ouvertes sur offres closes, `on_leave` sans absence | statistiques de recrutement et d'effectif légèrement faussées | sévérité basse, laissées à la revue RH |
+
+**Dans les réponses de l'assistant.** Quand une réponse SQL utilise une table où se trouve une anomalie de sévérité moyenne ou haute, l'assistant ajoute un avertissement (`app/dq_notes.py`). Seules comptent les anomalies que l'utilisateur a le droit de voir : les siennes pour un salarié ; les siennes et celles de son équipe pour un manager, salaires exclus ; toutes pour un administrateur RH. La valeur reste affichée telle qu'enregistrée, puis l'assistant explique l'incertitude et renvoie au service RH. Si une anomalie haute touche les propres données de l'utilisateur, il précise que le résultat « ne peut pas être considéré comme fiable ». L'avertissement ne contient aucun chiffre et n'est pas formulé comme un refus. Il se désactive avec `DQ_CAVEATS=0`.
+
+Vérifié de bout en bout : un cadre de Tunis qui demande son solde RTT obtient la valeur calculée par R9, avec l'avertissement « compteur RTT en contradiction avec la politique congés ». Un cadre sans anomalie obtient la même réponse sans avertissement.
+
+**Limites.**
+- Une anomalie est rattachée à une table, pas aux lignes exactes du résultat. Pour un administrateur RH, une agrégation sur `leave_requests` porte donc toujours l'avertissement.
+- Les contrôles sont des règles fixes : une incohérence d'un type non prévu n'est pas détectée.
+- L'effet de l'avertissement sur le score du jeu de dev n'a pas été mesuré. Il ne change ni les valeurs ni `sql_result`.
+
+---
+
 ## Annexe A — Reproduire les résultats
+
+**Page de test.** Une fois l'API lancée, `http://localhost:8000/ui` (ou `/`) ouvre une page de chat. Elle permet :
+- de choisir le profil (employé, manager, administrateur RH, ou un autre numéro de salarié) ;
+- de voir, sous chaque réponse, la route choisie, les sources citées, la requête SQL et son résultat, et les extraits trouvés par la recherche ;
+- de noter la réponse ou d'envoyer une correction ;
+- en administrateur RH, de valider ou rejeter les connaissances proposées.
+
+La page n'appelle que les routes publiques de l'API : elle a exactement les mêmes droits et les mêmes garde-fous que tout autre client.
 
 ```bash
 cd solution
@@ -825,6 +891,8 @@ docker compose up -d db                                   # base + schémas + r�
 python -m bootstrap                                        # étapes manquantes seulement (idempotent ; --force pour tout reconstruire)
 python db/tests/test_access.py                             # contrôle d'accès : 19 + 28 + 3 tests
 python ingestion/tests/test_ingestion.py                   # ingestion : 46 tests
+python -m data_quality                                     # qualité des données SIRH → dq.data_quality_issues (lecture seule du SIRH ; --dry-run)
+python tests/test_data_quality.py                          # qualité des données : 22 tests (SIRH intact, accès, avertissements)
 python benchmarks/ingestion_adversarial.py                 # injections dans les documents : 94 attaques + 32 phrases légitimes (sans base)
 python -m benchmarks.ocr_eval                              # OCR / VLM
 python -m benchmarks.retrieval_eval                        # recherche documentaire

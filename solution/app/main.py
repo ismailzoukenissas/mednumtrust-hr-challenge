@@ -8,6 +8,7 @@ GET  /knowledge?employee_id=&role=hr_admin       knowledge learned from feedback
 POST /knowledge/review {"user", "kind": proposal|glossary|rule, "ref", "action": approve|reject}
 GET  /health
 GET  /metrics?since=&until=   monitoring indicators (JSON)    GET /dashboard   same, as a page
+GET  /ui  (or /)              test page: chat as a chosen persona, sources, SQL, feedback
 
 Note: in this challenge the caller's identity comes in the request body (that is the evaluation
 contract). In production it would come from the SSO token, never from the client.
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import HTMLResponse
@@ -140,6 +142,17 @@ def metrics(since: str | None = None, until: str | None = None, authorization: s
     _admin_only(authorization)
     a = STATE.get("assistant")
     return monitoring.compute(since, until, db_conn=a.memory.conn if a else None)
+
+
+UI_PAGE = Path(__file__).with_name("static") / "chat.html"
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/ui", response_class=HTMLResponse)
+def ui():
+    """Test page: chat with persona choice, sources, SQL, feedback and (hr_admin) knowledge review.
+    It only calls the public endpoints above, so it gets exactly the same rights and guardrails."""
+    return HTMLResponse(UI_PAGE.read_text(encoding="utf-8"))
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
