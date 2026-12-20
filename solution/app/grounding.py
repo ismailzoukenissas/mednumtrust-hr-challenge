@@ -208,7 +208,7 @@ def ground(text: str, cited: list[int], passages: list[str], profile: dict | Non
     claims = sorted(numbers(text))
 
     if not cited:                            # attribute from the content, never by default
-        if claims:
+        if claims and passages:
             cover = [(sum(_close(x, s) for x in claims), -i, i) for i, s in enumerate(pnums)]
             best = max(cover)
             if best[0] > 0:
@@ -283,8 +283,20 @@ def ground(text: str, cited: list[int], passages: list[str], profile: dict | Non
             for v, us in punits[c - 1].items():
                 if abs(v - x) > 0.011 and want & us and any(len(mine & ctx) >= 2 for ctx in _contexts(passages[c - 1], v)):
                     conflict.append(f"{x:g} ({'/'.join(sorted(home))}) ≠ {v:g} ({sources[c - 1]})")
+    # Conservative check for affirmative unlimited entitlements, even without figures.
+    # A number-free claim would otherwise pass just because a valid citation exists.
+    if _unlimited(text) and not any(_unlimited(passages[i - 1]) for i in cited):
+        notes.append("absence de plafond non étayée")
+        return Grounding(False, cited, text, unsupported, notes, conflict)
     supported = bool(cited) and not unsupported and not conflict
     return Grounding(supported, cited, text, unsupported, notes, conflict)
+
+
+def _unlimited(text: str) -> bool:
+    s = _fold(text)
+    s = re.sub(r"\b(?:pas|non|not)\s+(?:illimite\w*|unlimited)\b", "", s)
+    return bool(re.search(r"\b(?:illimite\w*|sans (?:aucune )?(?:limite|plafond)|unlimited|"
+                          r"no (?:monthly |annual )?(?:limit|cap)|uncapped)\b", s))
 
 
 def renumber(text: str, cited: list[int], source_of: dict[int, int]) -> str:
@@ -293,4 +305,7 @@ def renumber(text: str, cited: list[int], source_of: dict[int, int]) -> str:
         k = int(m.group(1))
         return f" [{source_of[k]}]" if k in source_of else ""
     out = _MARK.sub(repl, text)
+    for j in dict.fromkeys(source_of[k] for k in cited if k in source_of):
+        if f"[{j}]" not in out:
+            out += f" [{j}]"
     return re.sub(r"(\[\d+\])(\s?\1)+", r"\1", out)

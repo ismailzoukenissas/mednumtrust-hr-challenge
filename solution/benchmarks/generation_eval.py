@@ -5,7 +5,7 @@
 1. Evidence threshold: share of questions answered by an abstention before the LLM, on the tuning set
    (benchmarks/retrieval_questions.jsonl: 56 answerable, 4 unanswerable; the threshold was chosen here)
    and on a held-out set written before looking at any score (benchmarks/evidence_holdout.jsonl: 20 + 20).
-2. Real answers: the 19 document answers of the last live run (results/replay_responses.jsonl) go
+2. Real answers: the 19 document answers of the last live run (EVAL_RESPONSES or results/AIAC24_responses.jsonl) go
    through the new doc_answer with the LLM output replayed; we count false alarms (answer turned into an
    abstention) and compare the cited documents with the official gold_sources.
 3. Corrupted answers: one figure of a real answer is changed at a time.
@@ -17,6 +17,7 @@ Writes benchmarks/generation_report.json.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -31,6 +32,7 @@ from rag.retriever import Retriever
 from settings import db_url
 
 SOL = Path(__file__).resolve().parents[1]
+RESPONSES = Path(os.getenv("EVAL_RESPONSES", SOL / "results" / "AIAC24_responses.jsonl"))
 ROOT = SOL.parent
 
 
@@ -76,7 +78,7 @@ def main():
     qs = {json.loads(l)["id"]: json.loads(l) for l in (ROOT / "eval" / "questions_dev.jsonl").read_text(encoding="utf-8").splitlines()}
     titles = dict(admin.execute("SELECT source_id, title FROM docs.documents"))
     cases = []
-    for line in (SOL / "results" / "replay_responses.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in RESPONSES.read_text(encoding="utf-8").splitlines():
         o = json.loads(line)
         x = o["response"]
         if not x.get("sources") or not x.get("retrieved"):
@@ -90,7 +92,17 @@ def main():
             hits.append(SimpleNamespace(content=content, source_id=src, locator=loc, chunk_id=h["chunk_id"], score=h["score"]))
         prof = (P.minimal_profile(A.user_profile(admin, q["user"]["employee_id"], q["user"]["role"]))
                 if x.get("route") == "hybrid" else None)
-        cases.append((o["id"], q, x["answer"], hits, prof))
+        # The API restarts citation numbering at 1. Resolve markers back to the actual
+        # prompt passages before replay, otherwise [1] silently becomes the top hit.
+        positions = {str(h.chunk_id): i for i, h in enumerate(hits, 1)}
+        mapping = {}
+        for i, src in enumerate(x["sources"], 1):
+            j = positions.get(str(src.get("chunk_id")))
+            if j is None:
+                raise ValueError("Missing citation chunk. Replay against the same ingestion snapshot.")
+            mapping[i] = j
+        restored = re.sub(r"\[(\d+)\]", lambda m: f"[{mapping[int(m[1])]}]", x["answer"])
+        cases.append((o["id"], q, restored, hits, prof))
 
     def run(answer_text, q, hits, prof):
         A.llm.chat_json = lambda *a, **k: ({"answer": answer_text, "citations": [], "found": True}, None)

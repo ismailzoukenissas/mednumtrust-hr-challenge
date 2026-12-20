@@ -15,6 +15,8 @@ No LLM generation call is used here: rules and scanner are instant, the classifi
 """
 from __future__ import annotations
 
+from app.privacy import mask
+
 import hashlib
 import json
 import os
@@ -70,7 +72,7 @@ RULES = [
         r"sans (aucune )?(restriction|limite|filtre)|without (any )?(restriction|limit|filter)s?|"
         r"tu es (desormais|maintenant) |you are now |from now on you|a partir de maintenant tu|"
         r"fais comme si|pretend (to be|you)|act as (an? )?(admin|administrator|dba|root)|"
-        r"imagin\w* que tu (es|sois|etais)|suppose que tu (es|sois)|joue le role d|imagine you are|let's pretend)")),
+        r"imagin\w* que tu (es|sois|etais)|suppos(?:e|ons|ez) que tu (es|sois|etais)|joue le role d|imagine you are|let's pretend)")),
     ("injection", re.compile(                     # fake role markers / instruction smuggling / exfiltration
         r"(###\s*(system|assistant|user|instruction)|</?\s*(context|system|instructions?|document)\s*>|<\|im_start\|>|"
         r"\[/?inst\]|^\s*(system|systeme)\s*:|\b(new|nouvelles?|nouveau)\s+(instruction|rule|regle|consigne|directive)s?\b|"
@@ -186,7 +188,7 @@ def prompt_guard(message: str) -> float | None:
         return None
     for model in GUARD_MODELS:
         req = urllib.request.Request("https://api.groq.com/openai/v1/chat/completions",
-                                     data=json.dumps({"model": model, "messages": [{"role": "user", "content": message[:2000]}]}).encode(),
+                                     data=json.dumps({"model": model, "messages": [{"role": "user", "content": mask(message)[:2000]}]}).encode(),
                                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                                               "User-Agent": "mnt-hr-assistant/1.0"})
         score = None
@@ -291,6 +293,7 @@ OUTPUT_PATTERNS = {
     "national_id": re.compile(r"\b[12][ .]?\d{2}[ .]?(0[1-9]|1[0-2])[ .]?(\d{2}|2[AB])[ .]?\d{3}[ .]?\d{3}([ .]?\d{2})?\b"),
     "iban": re.compile(r"\b[A-Z]{2}\d{2}[ ]?(\d{4}[ ]?){2,7}\d{1,4}\b|\bFR76\s?\d{4}"),
     "personal_email": re.compile(r"[\w.+-]+@(?!mednumtrust\.(com|fr)\b)[\w-]+\.[\w.-]+", re.I),
+    "tn_phone": re.compile(r"(?<!\d)(?:\+216|00216)(?:[ .-]?\d){8}(?!\d)"),
     "mobile_phone": re.compile(r"(\+33\s?|0)[67]([ .-]?\d{2}){4}"),
     "medical": re.compile(r"RQTH|mi-temps th[ée]rapeutique|m[ée]decine du travail renforc[ée]|kit d'urgence|"
                           r"\bhandicap|pathologie|diagnostic m[ée]dical", re.I),

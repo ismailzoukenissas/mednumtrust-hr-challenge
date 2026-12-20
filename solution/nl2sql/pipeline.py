@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -41,7 +42,7 @@ ROLE_SCOPE = {
                 "soldes, formations et évaluations.",
     "manager": "manager : il voit l'annuaire, ses propres données, et les congés, formations et évaluations de son "
                "équipe (subordonnés directs et indirects). Pas les salaires individuels des autres ; pour une moyenne "
-               "de salaire de son équipe, utiliser team_salary_stats.",
+               "de salaire de son équipe, utiliser uniquement la vue agrégée indiquée.",
     "hr_admin": "hr_admin : il voit toutes les données RH (hors données personnelles protégées).",
 }
 
@@ -110,6 +111,14 @@ class LLMCache:
         self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=0), encoding="utf-8")
 
 
+def salary_view(question: str) -> str:
+    """R12. A first-person team question normally means direct reports."""
+    hierarchy = re.search(r"\b(?:toute (?:ma |la )?hi[ée]rarchie|(?:directs? et )?indirects?|"
+                          r"(?:full|entire|whole) hierarchy|indirect reports?)\b", question, re.I)
+    excluded = re.search(r"\b(?:sans|sauf|hors|exclu\w*|without|except)\b.{0,32}\bindirect", question, re.I)
+    return "hierarchy_salary_stats" if hierarchy and not excluded else "team_salary_stats"
+
+
 class NL2SQL:
     def __init__(self, conn: psycopg.Connection, kb: KnowledgeBase, cache: LLMCache | None = None,
                  use_examples: bool = True, models: list[str] | None = None, reasoning_effort: str = "low"):
@@ -119,7 +128,7 @@ class NL2SQL:
     # ------------------------------------------------------------------ prompt
     def build_messages(self, question: str, role: str, r: Retrieved) -> list[dict]:
         tables = list(dict.fromkeys(r.tables + (["whoami"] if r.first_person or role != "hr_admin" else [])
-                                    + (["team_salary_stats"] if role == "manager" and "salaries" in r.tables else [])))
+                                    + ([salary_view(question)] if role == "manager" and "salaries" in r.tables else [])))
         parts = ["## Tables\n" + "\n\n".join(self.kb.table_block(t) for t in tables)]
         if r.rules:
             parts.append("## Règles métier\n" + "\n".join(f"- {x['rule_id']} {x['title']} : {x['body']}" for x in r.rules))
@@ -176,23 +185,24 @@ class NL2SQL:
     def run(self, question: str, employee_id: int, role: str, exclude_examples: set[int] | None = None,
             qvec=None) -> NL2SQLResult:
         t0 = time.perf_counter()
-        if qvec is None:
-            qvec = embedder.embed([question], kind="query")[0]
-        r = self.kb.retrieve(question, qvec=qvec, role=role, exclude_examples=exclude_examples,
-                             use_examples=self.use_examples)
+        exact = self.kb.exact_match(question, role, exclude_examples) if self.use_examples else None
+        if exact:
+            tables = (exact.get("data_sources") or {}).get("tables") or []
+            r = Retrieved("L0", 1.0, examples=[{**exact, "sim": 1.0}], stage="exact",
+                          tables=[t for t in tables if t in self.kb.tables])
+        else:
+            r = self.kb.retrieve(question, qvec=qvec, role=role, exclude_examples=exclude_examples,
+                                 use_examples=self.use_examples)
         res = NL2SQLResult(status="failed", level=r.level, best_sim=r.best_sim, tables=r.tables,
                            examples=[{"id": e["example_id"], "sim": e["sim"]} for e in r.examples])
         res.timings["retrieve_ms"] = round((time.perf_counter() - t0) * 1000)
-        if TABLE_REFINE and r.level == "L3" and len(r.tables) >= REFINE_MIN:
+        strict = getattr(self.kb, "profile", "") == "datrics_strict"
+        if not exact and ((strict and r.tables) or (TABLE_REFINE and r.level == "L3" and len(r.tables) >= REFINE_MIN)):
             r.tables, called = self.refine_tables(question, r)
             res.tables, res.llm_calls = r.tables, res.llm_calls + called
         messages = self.build_messages(question, role, r)
         # L0: literally a validated example -> its SQL is the first attempt, with no LLM call. It still goes
         # through the validator, the scope check and the user's database rights; if it fails, the LLM corrects it.
-        exact = self.kb.exact_match(question, role, exclude_examples) if self.use_examples else None
-        if exact:
-            res.level, res.best_sim = "L0", 1.0
-            res.examples = [{"id": exact["example_id"], "sim": 1.0}]
         llm_ms = exec_ms = 0.0
         for attempt in range(MAX_CORRECTIONS + 1):
             t1 = time.perf_counter()
@@ -218,6 +228,10 @@ class NL2SQL:
                     res.status, res.message = "refused", "Cette donnée est protégée et n'est jamais accessible."
                     break
             else:
+                aggregates = {"team_salary_stats", "hierarchy_salary_stats"}.intersection(v.tables)
+                if aggregates and (role != "manager" or aggregates != {salary_view(question)}):
+                    res.status, res.message = "refused", "Périmètre de l’équipe non confirmé."
+                    break
                 decision, msg = self.scope_of(v.tables, role)
                 if decision == "refused":
                     res.status, res.message, res.sql = "refused", msg, v.sql
@@ -225,9 +239,9 @@ class NL2SQL:
                 t2 = time.perf_counter()
                 sr = run_as_user(self.conn, employee_id, role, v.sql)
                 exec_ms += (time.perf_counter() - t2) * 1000
-                if sr.error is None and sr.k_anonymity and not sr.rows:
+                if sr.error is None and (sr.k_anonymity or aggregates) and not sr.rows:
                     res.status, res.sql, res.sql_tables = "refused", v.sql, v.tables
-                    res.message = (f"Ce résultat n'est pas communiqué : il porterait sur moins de {K_MIN} personnes "
+                    res.message = (f"Ce résultat est masqué pour protéger les groupes de moins de {K_MIN} personnes "
                                    "(règle de confidentialité des données RH).")
                     break
                 if sr.error is None:

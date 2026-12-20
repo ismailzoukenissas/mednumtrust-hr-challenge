@@ -25,6 +25,7 @@ import psycopg
 from pgvector.psycopg import register_vector
 
 from rag import embedder
+from settings import env
 
 # Tuned on table recall / precision (benchmarks/nl2sql_report.json): 4 tables keep recall at 1.0 and halve
 # the prompt; the cross-encoder reranker (on tables, and on examples) brought no gain, so it is off.
@@ -78,12 +79,18 @@ FIRST_PERSON = re.compile(r"\b(je|j'|moi|mon|ma|mes|me|m'|my|me|mine|i|i'm|am i|
 EXTRA_DOCS = {
     "whoami": ("L'utilisateur connecté : une seule ligne (employee_id, role, reference_date). À utiliser pour "
                "« je / moi / mon / mes » : (SELECT employee_id FROM whoami).", []),
-    "team_salary_stats": ("Statistique salariale agrégée de l'équipe (périmètre direct et indirect) du manager "
+    "team_salary_stats": ("Statistique salariale agrégée de l'équipe (salariés directs actifs CDI et CDD uniquement) du manager "
                           "connecté : une ligne (n_employees, avg_base_salary), uniquement si au moins 5 personnes "
-                          "(k-anonymat). Seul moyen pour un manager d'obtenir une moyenne de salaire.",
+                          "(k-anonymat). Périmètre par défaut de la règle R12.",
                           [{"name": "n_employees", "type": "bigint", "description": "Nombre de salariés"},
                            {"name": "avg_base_salary", "type": "numeric", "description": "Salaire de base moyen actuel"}]),
 }
+
+
+EXTRA_DOCS["hierarchy_salary_stats"] = (
+    "Moyenne de toute la hiérarchie active CDI/CDD, seulement sur demande explicite.",
+    EXTRA_DOCS["team_salary_stats"][1],
+)
 
 
 def norm_text(s: str) -> str:
@@ -117,10 +124,26 @@ class Retrieved:
     stage: str = ""                                          # example-search stage that decided (N, N+M, expanded)
 
 
+def query_parts(question, entity_map, glossary):
+    """Deterministic N/M/E projection. Never send questions to a second provider here."""
+    normalized = normalise_question(question)
+    main = re.split(r"\s+(?:par|pour|depuis|en|au|by|for|since|in|during|at)\s+",
+                    normalized, maxsplit=1, flags=re.I)[0]
+    nq = norm_text(question)
+    terms = [e for e, *_ in entity_map] + [g["term"] for g in glossary]
+    entities = sorted({t for t in terms if t and term_in(t, nq)})
+    return normalized, main, " ".join(entities)
+
+
 class KnowledgeBase:
     def __init__(self, conn: psycopg.Connection, model_tag: str | None = None, **params):
         register_vector(conn)
         self.params = {**DEFAULT_PARAMS, **params}
+        self.profile = env("NL2SQL_PROFILE", "optimized")
+        if self.profile not in ("optimized", "datrics_strict"):
+            raise ValueError("NL2SQL_PROFILE must be optimized or datrics_strict")
+        if self.profile == "datrics_strict":
+            self.params.update(ex_search="progressive", ex_rerank=True, multi_query=True, doc_search="separate")
         tag = model_tag or embedder.EMBED_TAG
         self.thresholds = dict(conn.execute("SELECT name, value FROM kb.thresholds WHERE model = %s", (tag,)).fetchall())
         cols = ["table_name", "summary", "purpose", "dependencies_thoughts", "keys", "connected_tables", "columns",
@@ -167,7 +190,7 @@ class KnowledgeBase:
         if eid is None or (exclude and eid in exclude):
             return None
         ex = self.examples[eid]
-        if ROLE_RANK.get(role, 0) < ROLE_RANK.get(ex.get("min_role") or "employee", 0):
+        if ROLE_RANK.get(role, -1) < ROLE_RANK.get(ex.get("min_role") or "employee", 99):
             return None
         return ex
 
@@ -205,6 +228,15 @@ class KnowledgeBase:
         qvec = embedder.embed([question], kind="query")[0] if qvec is None else qvec
         nq = norm_text(question)
         th = self.thresholds
+        strict = self.profile == "datrics_strict"
+        if strict:
+            normalized, main, entities = query_parts(question, self.entity_map, self.glossary)
+            both = f"{normalized} — {main}"
+            parts = list(dict.fromkeys(x for x in (normalized, main, entities) if x))
+            vectors = {question: qvec}
+            extra = [x for x in dict.fromkeys(parts + [both]) if x not in vectors]
+            if extra:
+                vectors.update(zip(extra, embedder.embed(extra, kind="query")))
         # examples: best similarity over each example's cloud
         def best_over(vec, kinds=None):
             out = {}
@@ -212,12 +244,24 @@ class KnowledgeBase:
             for eid, kind, s in zip(self.ex_ids, self.ex_kinds, sims):
                 if (exclude_examples and int(eid) in exclude_examples) or (kinds and kind not in kinds):
                     continue
+                ex = self.examples.get(int(eid))
+                if not ex or ROLE_RANK.get(role, -1) < ROLE_RANK.get(ex.get("min_role") or "employee", 99):
+                    continue
                 out[int(eid)] = max(out.get(int(eid), -1.0), float(s))
             return sorted(out.items(), key=lambda x: -x[1])
 
         ranked, stage = [], "expanded"
         if use_examples and len(self.ex_ids):
-            if self.params["ex_search"] == "progressive":
+            if strict:
+                for stage, kinds, vec, threshold in (
+                    ("N", {"normalized"}, vectors[normalized], th["fewshot_p95_inter"]),
+                    ("N+M", {"normalized_main"}, vectors[both], th["reuse_p99_inter"]),
+                    ("expanded", None, qvec, th["intra_p01"]),
+                ):
+                    ranked = [r for r in best_over(vec, kinds) if r[1] >= threshold]
+                    if ranked:
+                        break
+            elif self.params["ex_search"] == "progressive":
                 nq_text = normalise_question(question)
                 nvec = qvec if nq_text == question else embedder.embed([nq_text], kind="query")[0]
                 for stage, kinds, vec in (("N", {"normalized"}, nvec), ("N+M", {"normalized_main"}, nvec),
@@ -228,11 +272,14 @@ class KnowledgeBase:
             else:
                 ranked = best_over(qvec)
         top = ranked[0][1] if ranked else 0.0
-        if self.params["ex_rerank"] and len(ranked) > 1:     # reorder the 5 nearest by the cross-encoder
+        if self.params["ex_rerank"] and len(ranked) > 1 and (not strict or stage == "expanded"):     # reorder the 5 nearest by the cross-encoder
             head = ranked[:5]
             ce = embedder.rerank_scores(question, [self.examples[e]["question"] for e, _ in head])
             ranked = [r for _, r in sorted(zip(ce, head), key=lambda x: -x[0])] + ranked[5:]
-        if top >= th.get("reuse_p99_inter", 0.72):
+        if strict:
+            level = ("L1" if stage != "expanded" else "L2") if ranked else "L3"
+            chosen = ranked[:3]
+        elif top >= th.get("reuse_p99_inter", 0.72):
             level, chosen = "L1", [r for r in ranked[:3] if r[1] >= th.get("fewshot_p95_inter", 0.59)]
         elif top >= th.get("fewshot_p95_inter", 0.59):
             level, chosen = "L2", [r for r in ranked[:3] if r[1] >= th.get("intra_p01", 0.588)]
@@ -250,7 +297,9 @@ class KnowledgeBase:
         td = self.td_vecs @ qvec
         if p["doc_search"] == "separate":
             queries = [td]
-            if p["multi_query"]:
+            if strict:
+                queries = [self.td_vecs @ vectors[x] for x in parts]
+            elif p["multi_query"]:
                 parts = [x.strip() for x in re.split(r"\b(?:par|et|by|per|and)\b", question, flags=re.I) if len(x.strip()) > 3]
                 if len(parts) > 1:
                     queries += [self.td_vecs @ v for v in embedder.embed(parts, kind="query")]
@@ -295,6 +344,14 @@ class KnowledgeBase:
             core = any(r["rule_id"] in CORE_RULES.get(t, ()) for t in tables)
             if kw_hit or gl_hit or core or r["rule_id"] in cited:
                 rules.append(r)
+                if strict and (kw_hit or gl_hit or r["rule_id"] in cited):
+                    for name in r["tables"] or []:
+                        if name in self.tables and name not in tables:
+                            tables.append(name)
+        if strict:
+            bridges = self._join_path(tables)
+            tables.extend(bridges)
+            added.extend(bridges)
         return Retrieved(level=level, stage=stage, best_sim=round(top, 4), examples=examples, candidates=ranked[:5],
                          tables=tables, table_scores={t: round(scores.get(t, 0), 3) for t in tables},
                          added_for_join=added, rules=rules, glossary=glossary,

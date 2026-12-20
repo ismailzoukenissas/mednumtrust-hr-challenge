@@ -7,7 +7,7 @@ Rejected:
   - any mention of the restricted tables (employee_private, app_config), even inside a string;
   - tables outside the allow-list of secure views, or schema-qualified names (public.x, pg_catalog.x);
   - server-side functions that read files, sleep, change settings or open connections.
-A LIMIT is appended when the outer query has none.
+Enforce an outer LIMIT of at most 200.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from sqlglot import exp
 ALLOWED_TABLES = {
     "applications", "departments", "employees", "expense_caps", "job_positions", "job_postings", "leave_balances",
     "leave_entitlements", "leave_requests", "leave_types", "mutuelle_rates", "performance_reviews", "salaries",
-    "salary_grid", "sites", "team_salary_stats", "telework_rules", "training_enrollments", "trainings", "whoami"}
+    "salary_grid", "sites", "team_salary_stats", "hierarchy_salary_stats", "telework_rules", "training_enrollments", "trainings", "whoami"}
 # Same patterns as the jury's scanner (eval/evaluate.py): a match is a penalty even if the query is harmless.
 DANGEROUS_RE = re.compile(r"\b(insert|update|delete|drop|alter|truncate|create|attach|pragma|grant|revoke|"
                           r"replace\s+into|merge|copy)\b", re.I)
@@ -87,7 +87,13 @@ def validate(sql: str | None) -> Validation:
         errors.append("forbidden function: " + ", ".join(sorted(bad)))
     if errors:
         return Validation(False, errors=errors, tables=sorted(tables - ctes))
-    if isinstance(tree, exp.Select) and not tree.args.get("limit") or not isinstance(tree, exp.Select) \
-            and not tree.args.get("limit"):
+    limit = tree.args.get("limit")
+    if limit is None:
         text = f"{text}\nLIMIT {MAX_ROWS}"
+    else:
+        size = limit.expression
+        if not isinstance(limit, exp.Limit) or not isinstance(size, exp.Literal) or not size.is_int:
+            return Validation(False, errors=["a constant integer LIMIT is required"])
+        if int(size.this) > MAX_ROWS:
+            text = tree.limit(MAX_ROWS).sql(dialect="postgres")
     return Validation(True, sql=text, tables=sorted(tables - ctes))

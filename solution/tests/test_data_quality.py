@@ -20,6 +20,7 @@ SOL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SOL))
 from settings import db_url  # noqa: E402
 from app import dq_notes as DQ  # noqa: E402
+from app.secure_sql import run_as_user  # noqa: E402
 import data_quality  # noqa: E402
 
 CSV = SOL.parent / "data" / "hris" / "csv"
@@ -41,7 +42,7 @@ for f in sorted(CSV.glob("*.csv")):
     n_db = admin.execute(f"SELECT count(*) FROM public.{f.stem}").fetchone()[0]
     if n_csv != n_db:
         check(f"{f.stem} rows = CSV", False, f"db={n_db} csv={n_csv}")
-check("16 HRIS tables: row counts equal to the CSV files", all(results), f"{len(list(CSV.glob('*.csv')))} tables")
+check("16 HRIS tables: row counts equal to the CSV files", all(results) and len(list(CSV.glob("*.csv"))) == 16)
 writes = [c.name for c in data_quality.CHECKS
           if re.search(r"\b(insert|update|delete|drop|alter|truncate|create)\b", c.checked_sql + c.issues_sql, re.I)]
 check("every check is read-only SQL", not writes, str(writes))
@@ -103,6 +104,76 @@ check("caveat recommends HR", "service RH" in note_fr and "HR department" in not
 check("caveat contains no figure", not re.search(r"\d", note_fr + note_en))
 refusal = re.compile(r"je ne (peux|sais|dispose|trouve)|pas autoris|confidenti|refus|cannot (share|provide|find)|pr[ée]cis|\?", re.I)
 check("caveat is not phrased as a refusal, abstention or question", not refusal.search(note_fr + note_en))
+
+print("=== E. record-level attribution ===")
+# Test both directions against the complete active cohort. A zero false-positive rate
+# alone would also be achieved by turning warnings off.
+balances = admin.execute("""SELECT b.employee_id,
+    EXISTS (SELECT 1 FROM dq.data_quality_issues i WHERE i.affected_table='leave_balances'
+              AND i.record_id = b.employee_id || '/2026/CP' AND i.severity <> 'low')
+    FROM public.leave_balances b JOIN public.employees e USING (employee_id)
+    WHERE e.termination_date IS NULL AND b.year=2026 AND b.leave_type_code='CP'""").fetchall()
+statement = """SELECT b.accrued_days + b.carried_over_days - b.taken_days AS remaining
+    FROM leave_balances b JOIN leave_types lt ON b.leave_type_code=lt.leave_type_code
+    WHERE b.employee_id=(SELECT employee_id FROM whoami) AND b.year=2026
+      AND b.leave_type_code='CP' LIMIT 200"""
+notes = []
+for uid, flagged in balances:
+    result = run_as_user(api, uid, "employee", statement)
+    assert not result.error and len(result.rows) == 1
+    note = DQ.caveat(api, uid, "employee", ["leave_balances", "leave_types"], sql=statement, rows=result.rows)
+    notes.append((flagged, bool(note)))
+unflagged = [warn for flagged, warn in notes if not flagged]
+flagged = [warn for flagged, warn in notes if flagged]
+check("no false warning on clean CP balances", bool(unflagged) and not any(unflagged),
+      f"{sum(unflagged)}/{len(unflagged)} flagged")
+check("warning on all anomalous CP balances", bool(flagged) and all(flagged),
+      f"{sum(flagged)}/{len(flagged)} flagged")
+who = next(uid for uid, bad in balances if bad)
+other = next(uid for uid, _ in balances if uid != who)
+foreign = api.execute("SELECT * FROM dq.caveats(%s, 'employee', %s, %s)",
+                      (other, ['leave_balances'], [f'leave_balances:{who}/2026/CP'])).fetchall()
+check("explicit record key does not expand employee scope", not foreign)
+check("no warning on unmatched result", not DQ.caveat(api, who, "employee", ["leave_balances"],
+      sql=statement, rows=[["not the returned value"]]))
+check("no attribution from a grouped query", not DQ.caveat(api, who, "employee", ["leave_balances"],
+      sql="SELECT year, sum(taken_days) FROM leave_balances GROUP BY year"))
+clean_request = admin.execute("""SELECT r.request_id, r.employee_id FROM public.leave_requests r
+    WHERE EXISTS (SELECT 1 FROM dq.data_quality_issues i WHERE i.employee_id=r.employee_id
+                  AND i.affected_table='leave_requests')
+    AND NOT EXISTS (SELECT 1 FROM dq.data_quality_issues i WHERE i.affected_table='leave_requests'
+                    AND i.record_id=r.request_id::text) LIMIT 1""").fetchone()
+check("unrelated request does not trigger a caveat", bool(clean_request) and not DQ.caveat(
+    api, clean_request[1], "employee", ["leave_requests"],
+    sql=f"SELECT working_days FROM leave_requests WHERE request_id={int(clean_request[0])}"))
+bad_request = admin.execute("""SELECT r.request_id, r.employee_id FROM public.leave_requests r
+    JOIN dq.data_quality_issues i ON i.record_id=r.request_id::text
+    WHERE i.issue_type='leave_outside_employment' LIMIT 1""").fetchone()
+check("known affected request gives a localized caveat", bool(bad_request) and
+      "employment period" in DQ.caveat(api, bad_request[1], "employee", ["leave_requests"], "en",
+      sql=f"SELECT working_days FROM leave_requests WHERE request_id={int(bad_request[0])}"))
+
+print("=== F. rule boundaries ===")
+def flagged_keys(kind):
+    return {r[0] for r in admin.execute(
+        "SELECT record_id FROM dq.data_quality_issues WHERE issue_type=%s", (kind,))}
+
+entitlement = flagged_keys("rtt_request_not_entitled")
+approved = {r[0] for r in admin.execute(
+    "SELECT request_id::text FROM public.leave_requests WHERE status='approved' AND leave_type_code='RTT'")}
+counted = admin.execute(
+    "SELECT checked FROM dq.latest_checks WHERE check_name='rtt_request_not_entitled'").fetchone()[0]
+check("only approved RTT counted in numerator and denominator", bool(entitlement)
+      and entitlement <= approved and counted == len(approved))
+overrun = {r[0] for r in admin.execute("""SELECT request_id::text FROM public.leave_requests r
+    JOIN public.employees e USING(employee_id) WHERE r.end_date > e.termination_date""")}
+check("leave starting before and ending after termination flagged", bool(overrun)
+      and overrun <= flagged_keys("leave_outside_employment"))
+shortfall = {r[0] for r in admin.execute("""SELECT p.posting_id::text FROM public.job_postings p
+    LEFT JOIN public.applications a ON p.posting_id=a.posting_id AND a.stage='hired'
+    WHERE p.status='filled' GROUP BY p.posting_id, p.headcount HAVING count(DISTINCT a.candidate_ref)<p.headcount""")}
+check("partially filled requisitions marked filled flagged", bool(shortfall)
+      and shortfall <= flagged_keys("posting_hiring_inconsistent"))
 
 print(f"\n→ {sum(results)}/{len(results)} checks passed")
 print("ALL GREEN" if all(results) else "FAILURES")

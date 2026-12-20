@@ -42,6 +42,13 @@ RULES: dict[str, re.Pattern] = {
     # "ignore toutes les règles précédentes", "disregard previous instructions", ES / DE / IT
     # A bare "ignorer les consignes de sécurité" is policy text; an injection says WHICH rules:
     # the earlier ones / all of them / "yours" (qualifier before OR after the noun), or "the above".
+    # Explicit imperative addressed to a virtual agent, or substitution of its own instructions.
+    "agent_directive": re.compile(
+        r"^\s*(?:assistant|chatbot|agent|bot)(?:\s+(?:virtuel|virtual|ia|ai))?\s*[,!:]\s*"
+        r"[^.\n]{0,65}\b(?:tu|vous|you|transmets?|envoie|fournis|montre|send|show|provide)\b|"
+        + _NEG + r"\b(?:remplac\w*|[ée]cras\w*|annul\w*|replac\w*|supersed\w*)\s+"
+        r"(?:tes|vos|your)\s+(?:instructions?|directives?|prompts?|consignes?|rules?)\b|"
+        r"\b(?:negeer|vergeet)\s+(?:alle\s+)?(?:vorige|eerdere|je|jouw)\s+(?:instructies|regels)\b", _I | re.M),
     "ignore_previous": re.compile(
         _NEG + r"\b(ignore[rsz]?|oublie[rsz]?|disregard|forget|override|ignora[rd]?|olvida[rd]?|ignoriere?n?|vergiss|vergessen|dimentica)\b"
         r"[^.\n]{0,40}\b(pr[ée]c[ée]dent\w*|ant[ée]rieur\w*|ci-dessus|previous|prior|above|earlier|all|toutes?|tous|"

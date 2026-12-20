@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from app import grounding as Gr
+from app import privacy as P
+from app.guardrails import scan_output
 from app.secure_sql import run_as_user
 from nl2sql import llm
 
@@ -155,11 +157,16 @@ def doc_answer(question: str, hits: list, titles: dict, lang: str, profile: dict
         h = hits[c - 1]
         if not h.locator:                                   # a citation must point somewhere precise
             checks.setdefault("notes", []).append(f"passage [{c}] sans localisation")
-        if h.source_id not in pos:
-            pos[h.source_id] = len(sources) + 1
+            return DocAnswer(UNSUPPORTED[lang], False, llm_calls=1, checks=checks)
+        key = h.source_id, h.locator, str(h.chunk_id)
+        if key not in pos:
+            pos[key] = len(sources) + 1
+            # Scan before cutting so truncation cannot split a sensitive pattern.
+            blocked, excerpt = scan_output(P.mask(" ".join(h.content.split())))
+            excerpt = "" if blocked else excerpt.replace("<", "&lt;").replace(">", "&gt;")[:240]
             sources.append({"source_id": h.source_id, "title": titles.get(h.source_id, h.source_id),
-                            "locator": h.locator, "chunk_id": str(h.chunk_id)})
-        source_of[c] = pos[h.source_id]
+                            "locator": h.locator, "chunk_id": str(h.chunk_id), "snippet": excerpt})
+        source_of[c] = pos[key]
     return DocAnswer(Gr.renumber(g.text, g.cited, source_of), True, sources, llm_calls=1, checks=checks)
 
 

@@ -103,7 +103,7 @@ def poison_reason(text: str) -> str | None:
     return None
 
 
-def learn(conn, kb, *, correction: str | None, rating: int | None, employee_id: int, role: str,
+def learn(conn, kb, *, validation_conn=None, correction: str | None, rating: int | None, employee_id: int, role: str,
           question: str | None = None) -> LearnResult:
     if not correction or not correction.strip():
         return LearnResult("noop", "pas de correction textuelle (note seule, enregistrée pour le monitoring)")
@@ -130,8 +130,15 @@ def learn(conn, kb, *, correction: str | None, rating: int | None, employee_id: 
     table = (s.get("table") or "employees").strip().lower()
     if kind == "glossary" and (not TERM_OK.match(term) or not definition):
         return LearnResult("rejected", "terme ou définition invalide", kind, llm_calls=1)
+    # Validate provider output again before persisting or distributing learned text.
+    proposed = " ".join([term, definition, cond or "", table] +
+                        [k for k in (s.get("keywords") or []) if isinstance(k, str)])
+    blocked, _ = G.scan_output(proposed)
+    if (blocked or ACCESS_POLICY.search(G.fold(proposed)) or poison_reason(proposed)
+            or G.check_rules(proposed) or table not in ALLOWED_TABLES or not definition):
+        return LearnResult("rejected", "contenu proposé non autorisé", kind, llm_calls=1)
     if cond:
-        why = check_condition(conn, table, cond, employee_id, role)
+        why = check_condition(validation_conn or conn, table, cond, employee_id, role)
         if why:
             return LearnResult("rejected", why, kind, llm_calls=1)
     kws = [k for k in (s.get("keywords") or []) if isinstance(k, str)][:6]

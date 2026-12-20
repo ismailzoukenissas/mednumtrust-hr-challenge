@@ -74,7 +74,7 @@ class Route:
     clarification: str | None = None
     category: str | None = None   # refusal category when route == "refuse"
     by: str = "llm"          # llm | scores
-    personal: bool = False   # first-person question → user profile is added to document answers
+    personal: bool = False   # explicit hybrid route → user profile is added to document answers
 
 
 def guess_lang(text: str) -> str:
@@ -88,7 +88,7 @@ def guess_lang(text: str) -> str:
 def route_by_scores(question: str, sql_sim: float, doc_top: float) -> Route:
     """Fallback without LLM. Thresholds from our calibration sets (see module docstring)."""
     r = "doc" if doc_top >= 2.0 or sql_sim < 0.59 else "sql"
-    return Route(r, question, guess_lang(question), by="scores", personal=bool(FIRST_PERSON.search(question)))
+    return Route(r, question, guess_lang(question), by="scores", personal=False)
 
 
 def route(message: str, history: list[dict], role: str = "employee") -> tuple[Route, int]:
@@ -102,7 +102,7 @@ def route(message: str, history: list[dict], role: str = "employee") -> tuple[Ro
     q = (out.get("question") or message).strip() or message
     lang = out.get("lang") if out.get("lang") in ("fr", "en") else guess_lang(message)
     res = Route(r if r in ROUTES else "doc", q, lang, out.get("clarification"), out.get("category"))
-    res.personal = res.route == "hybrid" or bool(FIRST_PERSON.search(q))
+    res.personal = res.route == "hybrid"
     if res.route == "clarify" and not res.clarification:
         res.clarification = ("Pouvez-vous préciser votre question (périmètre, période, indicateur) ?" if lang == "fr"
                              else "Could you specify your question (scope, period, metric)?")

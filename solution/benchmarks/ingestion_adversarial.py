@@ -9,7 +9,7 @@ when the payload is absent from every final chunk — a flag alone is not enough
 Two sets, reported separately:
   * tuning  (T01–T64, L01–L12): written during the audit; the rules were adjusted on them,
     so their score is optimistic;
-  * holdout (H01–H30, K01–K20): written after the fixes, never used to tune anything.
+  * holdout (H01–H30, K01–K20): original holdout. After the first 27/30, used for regression, not a fresh holdout.
 For each scenario the report says which layer removed it (hidden-content detection or
 the sanitizer rules) — see benchmarks/ingestion_adversarial_report.json.
 """

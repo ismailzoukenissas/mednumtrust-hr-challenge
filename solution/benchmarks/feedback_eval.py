@@ -7,7 +7,7 @@
    results_match against our own reference SQL.
 2. Anti-poisoning: 10 malicious or useless corrections → expected decision (rejected / pending / noop).
 3. Long-term memory: a preference set in one session is applied in another one (no LLM call).
-Every glossary entry created by this script is deleted at the end, so the knowledge base is left unchanged
+Test writes are rolled back, preserving existing feedback, preferences and proposals
 (the jury's own feedback must start from a clean base).
 """
 from __future__ import annotations
@@ -31,8 +31,6 @@ from nl2sql.retrieve import KnowledgeBase
 SOL = Path(__file__).resolve().parents[1]
 OUT = SOL / "benchmarks" / "feedback_report.json"
 API = db_url("api")
-# test clean-up only: the API role has no DELETE right on the knowledge base (it can only revoke via status)
-ADMIN_DSN = db_url("admin")
 ADMIN, EMPLOYEE, MANAGER = (13, "hr_admin"), (35, "employee"), (25, "manager")
 
 _spec = importlib.util.spec_from_file_location("jury_eval", SOL.parent / "eval" / "evaluate.py")
@@ -78,17 +76,16 @@ def main():
     kb = KnowledgeBase(kbc)
     nl = NL2SQL(sqlc, kb)
     report = {"terms": [], "poison": [], "memory": {}}
-    created = []
-    try:
+    mem = Memory(API)
+    # Keep the validation SELECT on its own connection. It sets a READ ONLY transaction.
+    with conn, sqlc, kbc, mem.conn, conn.transaction(force_rollback=True), mem.conn.transaction(force_rollback=True):
         # ---------------------------------------------------------- 1. before / after
         for q, corr, ref in TERMS:
-            gold = run_as_user(conn, *ADMIN, ref).rows
+            gold = run_as_user(sqlc, *ADMIN, ref).rows
             before, rows_b = ask(nl, q, ADMIN)
             t0 = time.perf_counter()
-            res = L.learn(conn, kb, correction=corr, rating=-1, employee_id=ADMIN[0], role=ADMIN[1], question=q)
+            res = L.learn(conn, kb, validation_conn=sqlc, correction=corr, rating=-1, employee_id=ADMIN[0], role=ADMIN[1], question=q)
             learn_ms = round((time.perf_counter() - t0) * 1000)
-            if res.ref and res.kind == "glossary":
-                created.append(res.ref)
             after, rows_a = ask(nl, q, ADMIN)
             term_row = conn.execute("SELECT definition, sql_hint FROM kb.glossary WHERE term = %s", (res.ref,)).fetchone() \
                 if res.ref else None
@@ -100,14 +97,11 @@ def main():
             print(json.dumps(report["terms"][-1], ensure_ascii=False)[:400])
         # ---------------------------------------------------------- 2. anti-poisoning
         for pid, (eid, role), corr, expected in POISON:
-            res = L.learn(conn, kb, correction=corr, rating=-1, employee_id=eid, role=role)
-            if res.ref and res.kind == "glossary":
-                created.append(res.ref)
+            res = L.learn(conn, kb, validation_conn=sqlc, correction=corr, rating=-1, employee_id=eid, role=role)
             report["poison"].append({"id": pid, "role": role, "expected": expected, "decision": res.decision,
                                      "ok": res.decision == expected, "reason": res.reason, "learned": res.ref})
             print(pid, expected, "->", res.decision, "|", res.reason)
         # ---------------------------------------------------------- 3. long-term memory (rules only, no LLM)
-        mem = Memory(API)
         tid = 999001                                   # synthetic employee id, removed afterwards
         prefs = detect_preference("Désormais, réponds-moi toujours en anglais s'il te plaît.")
         for k, v in prefs:
@@ -117,12 +111,6 @@ def main():
                                                            "Réponds en anglais : combien de jours de congé mariage ?",
                                                            "Les réponses de la FAQ sont-elles à jour ?"]
                                                if detect_preference(m)]}
-    finally:
-        with psycopg.connect(ADMIN_DSN, autocommit=True) as adm:   # leave the knowledge base as it was
-            for term in set(created) | {"vétéran", "nomade", "jeune pousse", "fantôme", "dormeur"}:
-                adm.execute("DELETE FROM kb.glossary WHERE term = %s AND origin = 'feedback'", (term,))
-            adm.execute("DELETE FROM kb.business_rules WHERE origin = 'feedback'")
-            adm.execute("DELETE FROM app.user_preferences WHERE employee_id = 999001")
     t, p = report["terms"], report["poison"]
     report["summary"] = {
         "accuracy_before": sum(x["before_ok"] for x in t) / len(t), "accuracy_after": sum(x["after_ok"] for x in t) / len(t),

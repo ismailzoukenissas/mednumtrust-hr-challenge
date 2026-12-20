@@ -4,7 +4,7 @@
   pip install "psycopg[binary]"
   python scripts/load_postgres.py --url postgresql://postgres:postgres@localhost:5432/mednumtrust
 
-The script (re)creates the core tables. It only loads the data: designing the read-only role,
+Creates missing installations or atomically reloads all existing HRIS tables in place. It only loads the data: designing the read-only role,
 the access-control views and the document store is part of the challenge.
 """
 import argparse, csv
@@ -22,8 +22,16 @@ def main():
     ap.add_argument("--url", default="postgresql://postgres:postgres@localhost:5432/mednumtrust")
     a = ap.parse_args()
     with psycopg.connect(a.url, autocommit=False) as con, con.cursor() as cur:
-        cur.execute("DROP TABLE IF EXISTS " + ", ".join(reversed(ORDER)) + " CASCADE")
-        cur.execute((HRIS / "schema.sql").read_text(encoding="utf-8"))
+        cur.execute("SET LOCAL search_path = public")
+        present = cur.execute("SELECT count(*) FROM pg_tables WHERE schemaname='public' "
+                              "AND tablename=ANY(%s)", (ORDER,)).fetchone()[0]
+        if present == len(ORDER):
+            # One transaction, no CASCADE. Retain views, grants and indexes even on COPY failure.
+            cur.execute("TRUNCATE TABLE " + ", ".join(ORDER) + " RESTRICT")
+        elif present == 0:
+            cur.execute((HRIS / "schema.sql").read_text(encoding="utf-8"))
+        else:
+            raise RuntimeError("Partial HRIS schema. Restore the missing tables before reloading.")
         for t in ORDER:
             path = HRIS / "csv" / f"{t}.csv"
             with open(path, encoding="utf-8") as f:

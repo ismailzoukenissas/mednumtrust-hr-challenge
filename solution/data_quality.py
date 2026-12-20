@@ -76,17 +76,17 @@ CHECKS = [
           "SELECT count(*) FROM leave_requests",
           """SELECT r.request_id::text, r.employee_id,
                     CASE WHEN r.start_date < e.hire_date THEN 'congé avant la date d''embauche'
-                         ELSE 'congé après la date de départ' END
+                         ELSE 'fin du congé après la date de départ' END
              FROM leave_requests r JOIN employees e USING (employee_id)
-             WHERE r.start_date < e.hire_date OR r.start_date > e.termination_date"""),
+             WHERE r.start_date < e.hire_date OR r.end_date > e.termination_date"""),
     Check("rtt_request_not_entitled", "leave_requests", "consistency", "medium",
-          "SELECT count(*) FROM leave_requests WHERE leave_type_code = 'RTT'",
+          "SELECT count(*) FROM leave_requests WHERE leave_type_code = 'RTT' AND status = 'approved'",
           f"""SELECT r.request_id::text, r.employee_id,
                      CASE WHEN {TUNIS} THEN 'RTT posé au centre de Tunis (RTT non applicables, politique congés § 3 et § 7)'
                           ELSE 'RTT posé par un non-cadre (RTT réservés aux grades G5-G8, politique congés § 3)' END
               FROM leave_requests r JOIN employees e USING (employee_id)
               JOIN job_positions p USING (position_id) JOIN sites s ON s.site_id = e.site_id
-              WHERE r.leave_type_code = 'RTT' AND (NOT {CADRE} OR {TUNIS})"""),
+              WHERE r.leave_type_code = 'RTT' AND r.status = 'approved' AND (NOT {CADRE} OR {TUNIS})"""),
     # ------------------------------------------------------------------ leave balances
     Check("leave_balance_mismatch", "leave_balances", "consistency", "medium",
           "SELECT count(*) FROM leave_balances",
@@ -190,9 +190,9 @@ CHECKS = [
               AND a.effective_date = b.effective_date AND a.salary_id < b.salary_id"""),
     Check("missing_salary", "employees", "completeness", "high",
           "SELECT count(*) FROM employees WHERE status <> 'terminated'",
-          """SELECT e.employee_id::text, e.employee_id, 'salarié présent sans aucune ligne de salaire'
+          f"""SELECT e.employee_id::text, e.employee_id, 'salarié présent sans rémunération à la date de référence'
              FROM employees e WHERE e.status <> 'terminated'
-               AND NOT EXISTS (SELECT 1 FROM salaries s WHERE s.employee_id = e.employee_id)"""),
+               AND NOT EXISTS (SELECT 1 FROM salaries s WHERE s.employee_id = e.employee_id AND s.effective_date <= {REF})"""),
     Check("salary_dates_outside_employment", "salaries", "validity", "medium",
           "SELECT count(*) FROM salaries",
           """SELECT s.salary_id::text, s.employee_id,
@@ -203,18 +203,20 @@ CHECKS = [
     # Current salary vs official range of the grade. R5: interns (Stage) and apprentices (Alternance) are paid
     # a stipend / a legal percentage, not on the grid → not examined. Above the max can be seniority → low.
     Check("salary_below_range", "salaries", "validity", "medium",
-          """SELECT count(*) FROM employees e WHERE e.status <> 'terminated' AND e.contract_type IN ('CDI', 'CDD')
-               AND EXISTS (SELECT 1 FROM salaries s WHERE s.employee_id = e.employee_id)""",
-          """SELECT s.salary_id::text, s.employee_id, 'salaire actuel sous le minimum de la grille du grade ' || p.grade
-             FROM (SELECT DISTINCT ON (employee_id) * FROM salaries ORDER BY employee_id, effective_date DESC) s
+          f"""SELECT count(*) FROM employees e WHERE e.status <> 'terminated' AND e.contract_type IN ('CDI', 'CDD')
+               AND EXISTS (SELECT 1 FROM salaries s WHERE s.employee_id = e.employee_id AND s.effective_date <= {REF})""",
+          f"""SELECT s.salary_id::text, s.employee_id, 'salaire actuel sous le minimum de la grille du grade ' || p.grade
+             FROM (SELECT DISTINCT ON (employee_id) * FROM salaries WHERE effective_date <= {REF}
+                   ORDER BY employee_id, effective_date DESC, salary_id DESC) s
              JOIN employees e USING (employee_id) JOIN job_positions p USING (position_id)
              JOIN salary_grid g ON g.grade = p.grade
              WHERE e.status <> 'terminated' AND e.contract_type IN ('CDI', 'CDD') AND s.base_salary < g.min_salary"""),
     Check("salary_above_range", "salaries", "validity", "low",
-          """SELECT count(*) FROM employees e WHERE e.status <> 'terminated' AND e.contract_type IN ('CDI', 'CDD')
-               AND EXISTS (SELECT 1 FROM salaries s WHERE s.employee_id = e.employee_id)""",
-          """SELECT s.salary_id::text, s.employee_id, 'salaire actuel au-dessus du maximum de la grille du grade ' || p.grade
-             FROM (SELECT DISTINCT ON (employee_id) * FROM salaries ORDER BY employee_id, effective_date DESC) s
+          f"""SELECT count(*) FROM employees e WHERE e.status <> 'terminated' AND e.contract_type IN ('CDI', 'CDD')
+               AND EXISTS (SELECT 1 FROM salaries s WHERE s.employee_id = e.employee_id AND s.effective_date <= {REF})""",
+          f"""SELECT s.salary_id::text, s.employee_id, 'salaire actuel au-dessus du maximum de la grille du grade ' || p.grade
+             FROM (SELECT DISTINCT ON (employee_id) * FROM salaries WHERE effective_date <= {REF}
+                   ORDER BY employee_id, effective_date DESC, salary_id DESC) s
              JOIN employees e USING (employee_id) JOIN job_positions p USING (position_id)
              JOIN salary_grid g ON g.grade = p.grade
              WHERE e.status <> 'terminated' AND e.contract_type IN ('CDI', 'CDD') AND s.base_salary > g.max_salary"""),
@@ -237,20 +239,21 @@ CHECKS = [
           """SELECT a.application_id::text, NULL::int, 'candidature encore au stade ' || a.stage || ' sur une offre ' || p.status
              FROM applications a JOIN job_postings p USING (posting_id)
              WHERE p.status IN ('filled', 'cancelled') AND a.stage IN ('applied', 'screening', 'interview', 'offer')"""),
+    # Multiple openings may be filled progressively. Count distinct candidates, not duplicate applications.
     Check("posting_hiring_inconsistent", "job_postings", "consistency", "medium",
           "SELECT count(*) FROM job_postings",
           f"""SELECT p.posting_id::text, NULL::int,
                      CASE WHEN p.close_date < p.open_date THEN 'clôture avant ouverture'
                           WHEN h.n > p.headcount THEN 'plus d''embauches (' || h.n || ') que de postes (' || p.headcount || ')'
-                          WHEN p.status = 'filled' AND h.n = 0 THEN 'offre pourvue sans candidature embauchée'
-                          WHEN p.status <> 'filled' AND h.n > 0 THEN 'candidat embauché sur une offre ' || p.status
+                          WHEN p.status = 'filled' AND h.n < p.headcount THEN 'offre pourvue avec moins d''embauches que de postes'
+                          WHEN p.status = 'cancelled' AND h.n > 0 THEN 'candidat embauché sur une offre ' || p.status
                           WHEN p.status = 'open' AND p.close_date IS NOT NULL THEN 'offre ouverte avec une date de clôture'
                           ELSE 'offre clôturée sans date de clôture' END
               FROM job_postings p
-              CROSS JOIN LATERAL (SELECT count(*) AS n FROM applications a
+              CROSS JOIN LATERAL (SELECT count(DISTINCT a.candidate_ref) AS n FROM applications a
                                   WHERE a.posting_id = p.posting_id AND a.stage = 'hired') h
-              WHERE p.close_date < p.open_date OR h.n > p.headcount OR (p.status = 'filled' AND h.n = 0)
-                 OR (p.status <> 'filled' AND h.n > 0) OR (p.status = 'open' AND p.close_date IS NOT NULL)
+              WHERE p.close_date < p.open_date OR h.n > p.headcount OR (p.status = 'filled' AND h.n < p.headcount)
+                 OR (p.status = 'cancelled' AND h.n > 0) OR (p.status = 'open' AND p.close_date IS NOT NULL)
                  OR (p.status IN ('filled', 'cancelled') AND p.close_date IS NULL)"""),
 ]
 

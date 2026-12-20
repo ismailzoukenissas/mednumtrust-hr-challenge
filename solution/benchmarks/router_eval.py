@@ -9,7 +9,7 @@ Gold route, by a fixed rule on the official dev annotations (no hand-picking per
 "Lenient" accuracy also accepts hybrid for a first-person document question (hybrid = documents + the
 user's profile, harmless).
 
-1. LLM router: its REAL decisions in the last live dev run (results/step6_responses.jsonl, field
+1. LLM router: its REAL decisions in the last live dev run (EVAL_RESPONSES or results/AIAC24_responses.jsonl, field
    `route`). It is not re-run here (no API quota needed); a re-run needs quota.
 2. Fallback router without LLM (router.route_by_scores, used when the LLM is unavailable), on a larger
    set: the dev questions above + benchmarks/retrieval_questions.jsonl (60, all doc) +
@@ -19,6 +19,7 @@ Writes benchmarks/router_report.json.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -33,6 +34,7 @@ from rag.retriever import Retriever
 from settings import db_url
 
 SOL = Path(__file__).resolve().parents[1]
+RESPONSES = Path(os.getenv("EVAL_RESPONSES", SOL / "results" / "AIAC24_responses.jsonl"))
 ROOT = SOL.parent
 
 
@@ -93,7 +95,7 @@ def main():
 
     # 1. LLM router, real decisions of the live run
     pairs, lenient, detail = [], [], []
-    for line in (SOL / "results" / "step6_responses.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in RESPONSES.read_text(encoding="utf-8").splitlines():
         o = json.loads(line)
         q = dev[o["id"]]
         g = gold_route(q)
@@ -110,7 +112,7 @@ def main():
     # 1b. routing decision of the CURRENT system: the deterministic input layers (guardrail rules,
     # clarification rule) run before the router; the router decision itself is the real live one
     pairs, lenient, detail = [], [], []
-    for line in (SOL / "results" / "step6_responses.jsonl").read_text(encoding="utf-8").splitlines():
+    for line in RESPONSES.read_text(encoding="utf-8").splitlines():
         o = json.loads(line)
         q = dev[o["id"]]
         g = gold_route(q)

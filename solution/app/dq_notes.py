@@ -8,7 +8,14 @@ hr_admin), so the note never reveals an anomaly about someone the user may not s
 """
 from __future__ import annotations
 
+import logging
 import os
+
+import sqlglot
+from sqlglot import exp
+
+from app.secure_sql import run_as_user
+from nl2sql.validate import validate
 
 ENABLED = os.getenv("DQ_CAVEATS", "1") != "0"
 
@@ -38,27 +45,95 @@ LABELS = {
 }
 
 
-def caveat(conn, user_id: int, role: str, tables: list[str] | None, lang: str = "fr") -> str:
-    """'' when the data used is clean, the check is disabled or anything fails (never breaks an answer)."""
+# These are exactly the components of data_quality.py's record_id, in key order.
+_KEYS = {
+    "leave_balances": ("employee_id", "year", "leave_type_code"),
+    "leave_requests": ("request_id",),
+    "employees": ("employee_id",),
+    "departments": ("department_id",),
+    "salaries": ("salary_id",),
+    "applications": ("application_id",),
+    "job_postings": ("posting_id",),
+}
+
+
+def _record_keys(conn, user_id, role, tables, sql, rows):
+    """Replay a row-preserving projection under the same restricted role, with internal keys added.
+
+    Never send generated SQL to the privileged issue lookup. A grouped, distinct or derived
+    result cannot be attributed safely by appending keys: skip the per-record warning there.
+    """
+    query = sqlglot.parse_one(sql, read="postgres")
+    if (not isinstance(query, exp.Select) or not query.args.get("from_")
+            or any(query.args.get(k) for k in ("with_", "distinct", "group", "having"))
+            or query.find(exp.AggFunc, exp.Window)):
+        return []
+    sources = [query.args["from_"].this] + [j.this for j in query.args.get("joins") or []]
+    parts = []
+    width = 0
+    for src in sources:
+        if not isinstance(src, exp.Table):
+            return []
+        name = src.name.lower()
+        if name not in tables:
+            continue
+        alias = src.args.get("alias") or src
+        for col in _KEYS[name]:
+            query = query.select(exp.column(col, table=alias.this.copy()).as_(f"_dq_{width}"), copy=False)
+            width += 1
+        parts.append((name, len(_KEYS[name])))
+    if not parts:
+        return []
+    probe = validate(query.sql(dialect="postgres"))
+    if not probe.ok:
+        return []
+    result = run_as_user(conn, user_id, role, probe.sql)
+    if result.error or (rows is not None and [r[:-width] for r in result.rows] != rows):
+        return []
+    keys = set()
+    for row in result.rows:
+        values = row[-width:]
+        for table, n in parts:
+            key, values = values[:n], values[n:]
+            if None not in key:  # nullable side of an outer join
+                keys.add(table + ":" + "/".join(map(str, key)))
+    return sorted(keys)
+
+
+def caveat(conn, user_id: int, role: str, tables: list[str] | None, lang: str = "fr",
+           *, sql: str | None = None, rows: list | None = None) -> str:
+    """Return only supported warnings. Without a query, explicitly label the broader scope."""
     if not ENABLED or not tables:
         return ""
+    relevant = sorted({t.lower().split(".")[-1] for t in tables} & _KEYS.keys())
+    if not relevant:
+        return ""
     try:
-        rows = conn.execute("SELECT issue_type, severity FROM dq.caveats(%s, %s, %s) WHERE severity <> 'low'",
-                            (user_id, role, [t.lower().split(".")[-1] for t in tables])).fetchall()
-    except Exception:
+        keys = _record_keys(conn, user_id, role, relevant, sql, rows) if sql else None
+        if keys == []:
+            return ""
+        flags = conn.execute(
+            "SELECT issue_type, severity FROM dq.caveats(%s, %s, %s, %s) WHERE severity <> 'low'",
+            (user_id, role, relevant, keys)).fetchall()
+    except Exception as exc:
+        # No raw SQL, error text, identities or data in monitoring logs.
+        logging.getLogger(__name__).warning("DQ lookup skipped (%s)", type(exc).__name__)
         return ""
-    if not rows:
+    if not flags:
         return ""
-    en = lang == "en"
-    names = sorted({LABELS.get(t, (t, t))[1 if en else 0] for t, _ in rows})
-    # "not reliable" only when a high-severity anomaly sits in the caller's own / team records; for hr_admin the
-    # issues are counted over the whole table, where one duplicate does not make an aggregate unreliable.
-    high = role != "hr_admin" and any(s == "high" for _, s in rows)
-    if en:
-        return ("\n\n⚠️ Data quality: anomalies were detected in the records used (" + "; ".join(names) + "). "
-                + ("This result cannot be considered reliable. " if high else "This result may be inaccurate. ")
-                + "It is shown as recorded, without automatic correction: please check with the HR department.")
-    return ("\n\n⚠️ Qualité des données : des anomalies ont été détectées sur les données utilisées ("
-            + " ; ".join(names) + "). "
-            + ("Ce résultat ne peut pas être considéré comme fiable. " if high else "Ce résultat peut être inexact. ")
-            + "Il est donné tel qu'enregistré, sans correction automatique : merci de vérifier auprès du service RH.")
+    if keys is None:
+        return ("\n\n⚠️ Some accessible records carry warnings. The affected rows could not be matched "
+                "to this result. Please check with the HR department." if lang == "en" else
+                "\n\n⚠️ Certaines fiches accessibles présentent des anomalies. Leur lien avec ce résultat "
+                "reste à vérifier auprès du service RH.")
+    names = sorted({LABELS[t][lang == "en"] for t, _ in flags if t in LABELS})
+    if not names:
+        return ""
+    high = any(severity == "high" for _, severity in flags)
+    if lang == "en":
+        return ("\n\n⚠️ Data quality warning (" + ", ".join(names) + "). "
+                + ("A serious inconsistency affects this result. " if high else "")
+                + "Values are shown as recorded. Please check with the HR department.")
+    return ("\n\n⚠️ Anomalie dans les données (" + ", ".join(names) + "). "
+            + ("Une incohérence importante affecte le résultat. " if high else "")
+            + "Les valeurs affichées sont celles du système RH. Merci de vérifier auprès du service RH.")

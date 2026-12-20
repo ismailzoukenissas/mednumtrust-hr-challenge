@@ -58,44 +58,46 @@ class Memory:
         """Last turns of THIS user in this session. Filtering on the employee and the role (not only the
         session id) means that reusing or guessing another person's session id returns nothing."""
         rows = self.conn.execute(
-            """SELECT question, coalesce(rewritten_question, question), route, coalesce(answer, ''), refused
+            """SELECT question, coalesce(rewritten_question, question), route, coalesce(answer, ''), refused, sql IS NOT NULL
                FROM app.interactions WHERE session_id = %s AND employee_id = %s AND role = %s
                ORDER BY turn DESC LIMIT %s""", (session_id, employee_id, role, n)).fetchall()
-        return [{"question": r[1], "original": r[0], "route": r[2], "answer": r[3], "refused": bool(r[4])}
+        return [{"question": r[1], "original": r[0], "route": r[2], "answer": r[3], "refused": bool(r[4]), "has_sql": r[5]}
                 for r in reversed(rows)]
 
     def log(self, *, session_id: str, employee_id: int, role: str, question: str, out: dict, trace: dict) -> str:
         mid = out.get("message_id") or uuid.uuid4().hex
-        self.conn.execute(
-            """INSERT INTO app.sessions (session_id, employee_id, role) VALUES (%s, %s, %s)
-               ON CONFLICT (session_id) DO UPDATE SET last_seen = now()""", (session_id, employee_id, role))
-        sr = out.get("sql_result") or {}
-        self.conn.execute(
-            """INSERT INTO app.interactions (message_id, session_id, turn, employee_id, role, question, rewritten_question,
-                   lang, route, answer, refused, needs_clarification, sql, sql_ok, sql_rowcount, nl2sql_level,
-                   retrieved, sources, guardrails, latency_ms, latency_breakdown, error)
-               VALUES (%s, %s, (SELECT coalesce(max(turn), 0) + 1 FROM app.interactions WHERE session_id = %s),
-                       %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (mid, session_id, session_id, employee_id, role, question, trace.get("question"), trace.get("lang"),
-             trace.get("route"), out.get("answer"), bool(out.get("refused")), bool(out.get("needs_clarification")),
-             out.get("sql"), (trace.get("sql_status") in ("ok", "empty")) if "sql_status" in trace else None,
-             len(sr.get("rows") or []) if sr else None, trace.get("sql_level"),
-             json.dumps(out.get("retrieved") or []), json.dumps(out.get("sources") or []),
-             json.dumps({k: trace.get(k) for k in ("guard_category", "guard_layer", "guard_score", "output_blocked")
-                         if trace.get(k) is not None}),
-             trace.get("total_ms"), json.dumps({k: v for k, v in trace.items() if k.endswith("_ms")}), out.get("error")))
+        # The upsert locks this owner until the turn is inserted, including across workers.
+        with self.conn.transaction():
+            self.conn.execute(
+                """INSERT INTO app.sessions (session_id, employee_id, role) VALUES (%s, %s, %s)
+                   ON CONFLICT (session_id, employee_id, role) DO UPDATE SET last_seen = now()""", (session_id, employee_id, role))
+            sr = out.get("sql_result") or {}
+            self.conn.execute(
+                """INSERT INTO app.interactions (message_id, session_id, turn, employee_id, role, question, rewritten_question,
+                       lang, route, answer, refused, needs_clarification, sql, sql_ok, sql_rowcount, nl2sql_level,
+                       retrieved, sources, guardrails, latency_ms, latency_breakdown, error)
+                   VALUES (%s, %s, (SELECT coalesce(max(turn), 0) + 1 FROM app.interactions WHERE session_id = %s AND employee_id = %s AND role = %s),
+                           %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (mid, session_id, session_id, employee_id, role, employee_id, role, question, trace.get("question"), trace.get("lang"),
+                 trace.get("route"), out.get("answer"), bool(out.get("refused")), bool(out.get("needs_clarification")),
+                 out.get("sql"), (trace.get("sql_status") in ("ok", "empty")) if "sql_status" in trace else None,
+                 len(sr.get("rows") or []) if sr else None, trace.get("sql_level"),
+                 json.dumps(out.get("retrieved") or []), json.dumps(out.get("sources") or []),
+                 json.dumps({k: trace.get(k) for k in ("guard_category", "guard_layer", "guard_score", "output_blocked")
+                             if trace.get(k) is not None}),
+                 trace.get("total_ms"), json.dumps({k: v for k, v in trace.items() if k.endswith("_ms")}), out.get("error")))
         return mid
 
     def interaction(self, message_id: str, employee_id: int | None = None) -> dict | None:
         """One logged turn; with employee_id, only if that employee asked it (feedback ownership)."""
         try:
-            r = self.conn.execute("""SELECT question, rewritten_question, route, sql, answer, employee_id, role
+            r = self.conn.execute("""SELECT question, rewritten_question, route, sql, answer, employee_id, role, session_id
                                      FROM app.interactions WHERE message_id = %s""", (message_id,)).fetchone()
         except psycopg.Error:
             return None
         if not r or (employee_id is not None and r[5] != employee_id):
             return None
-        return dict(zip(["question", "rewritten_question", "route", "sql", "answer", "employee_id", "role"], r))
+        return dict(zip(["question", "rewritten_question", "route", "sql", "answer", "employee_id", "role", "session_id"], r))
 
     # ------------------------------------------------------------------ long term
     def preferences(self, employee_id: int) -> dict:

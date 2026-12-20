@@ -134,6 +134,14 @@ def compute(since: str | None = None, until: str | None = None, db_conn=None) ->
             m["data_quality"] = data_quality(db_conn)
         except Exception as e:
             m["data_quality"] = {"error": str(e)[:200]}
+        try:
+            row = db_conn.execute("""SELECT label, created_at, scorecard FROM app.eval_runs
+                                     WHERE label IN ('live','replay') ORDER BY run_id DESC LIMIT 1""").fetchone()
+            if row:
+                m["evaluation"] = {"label": row[0], "imported": row[1].isoformat(timespec="seconds"),
+                                   "metrics": row[2]}
+        except Exception:
+            m["evaluation"] = None
     m["alerts"] = alerts(m)
     return m
 
@@ -243,12 +251,25 @@ def dashboard_html(m: dict) -> str:
         return "".join(f"<div class='bar'><span>{esc(k)}</span><i style='width:{100 * v / tot:.0f}%'></i><b>{v}</b></div>"
                        for k, v in sorted(d.items(), key=lambda x: -x[1]))
 
+    def eval_html(run):
+        from app.scorecard import LABELS
+        if not run:
+            return "<div class='card'><h2>Évaluation sur références</h2>Aucun résultat importé.</div>"
+        rows = []
+        for key, label in LABELS.items():
+            v = run["metrics"].get(key)
+            rows.append((label, round(v, 4) if isinstance(v, (int, float)) else "—"))
+        kind = "direct" if run["label"] == "live" else "rejeu"
+        return ("<div class='card'><h2>Évaluation sur références · " + kind + "</h2><p>Dernier import du "
+                + esc(run["imported"]) + " · hors fenêtre de trafic · tiret si non mesuré</p>"
+                + table(rows, ["Indicateur", "Valeur"]) + "</div>")
+
     def dq_html(dq) -> str:
         if not dq or "error" in dq:
             return ("<div class='card'><h2>Qualité des données SIRH</h2><p class=mut>"
                     + esc((dq or {}).get("error", "aucune analyse : lancer python -m data_quality")) + "</p></div>")
         names = {"completeness": "Complétude", "consistency": "Cohérence", "uniqueness": "Unicité", "validity": "Validité"}
-        tiles = "".join(f"<div class='card kpi'><span>{names[d]}</span><b>{'—' if v is None else f'{v:.1%}'}</b></div>"
+        tiles = "".join(f"<div class='card kpi'><span>{names[d]}</span><b>{'—' if v is None else f'{v:.2%}'}</b></div>"
                         for d, v in dq["scores"].items())
         sev = {"high": "haute", "medium": "moyenne", "low": "basse"}
         return (f"<div class='card'><h2>Qualité des données SIRH</h2><p class='mut'>Analyse du {esc(dq['run'])} · "
@@ -267,7 +288,7 @@ def dashboard_html(m: dict) -> str:
         or "<li class='ok'>Aucune alerte</li>"
     return f"""<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Monitoring assistant RH</title><style>
-:root{{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--mut:#667085;--acc:#3b5bdb;--warn:#b54708;--crit:#b42318;--ok:#067647}}
+:root{{--bg:#f6f7f9;--card:#fff;--fg:#1d2330;--mut:#667085;--acc:#00695f;--warn:#b54708;--crit:#b42318;--ok:#067647}}
 @media (prefers-color-scheme:dark){{:root{{--bg:#111318;--card:#1b1e25;--fg:#e6e8ee;--mut:#98a2b3;--acc:#748ffc}}}}
 body{{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}}main{{max-width:1100px;margin:auto;padding:16px}}
 h1{{font-size:20px}}h2{{font-size:15px;margin:0 0 8px}}.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}}
@@ -275,7 +296,7 @@ h1{{font-size:20px}}h2{{font-size:15px;margin:0 0 8px}}.grid{{display:grid;grid-
 table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:4px 6px;border-bottom:1px solid #8882}}
 .bar{{display:grid;grid-template-columns:130px 1fr 40px;gap:8px;align-items:center;margin:3px 0}}.bar i{{display:block;height:10px;background:var(--acc);border-radius:5px}}
 li.warning{{color:var(--warn)}}li.critical{{color:var(--crit)}}li.ok{{color:var(--ok)}}.mut{{color:var(--mut)}}</style></head><body><main>
-<h1>Monitoring — assistant RH MedNumTrust</h1><p class="mut">Fenêtre : {esc(w['since'])} → {esc(w['until'] or 'maintenant')} · aucune question ni réponse n'est stockée dans ces journaux</p>
+<h1>MedNumTrust · Suivi de l’assistant RH</h1><p class="mut">Fenêtre : {esc(w['since'])} → {esc(w['until'] or 'maintenant')} · aucune question ni réponse n'est stockée dans ces journaux</p>
 <div class="grid">{''.join(f"<div class='card kpi'><span>{esc(k)}</span><b>{esc(v)}</b></div>" for k, v in kpi)}</div>
 <div class="card"><h2>Alertes</h2><ul>{al}</ul></div>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
@@ -285,6 +306,7 @@ li.warning{{color:var(--warn)}}li.critical{{color:var(--crit)}}li.ok{{color:var(
 <div class="card"><h2>Latence par étape</h2>{table([(k, v['n'], v['p50'], v['p95']) for k, v in lat['by_stage'].items()], ['étape', 'n', 'p50 (ms)', 'p95 (ms)'])}</div>
 <div class="card"><h2>Qualité</h2>{table([('Requêtes SQL exécutées avec succès', q['sql_success_rate']), ('Réponses documentaires trouvées', q['doc_answer_found_rate']), ('Demandes de précision', q['clarification_rate']), ('Replis entre routes', q['fallbacks']), ('Niveaux NL2SQL', q['sql_levels'])], ['indicateur', 'valeur'])}</div>
 {''.join(f"<div class='card'><h2>Équité par {'rôle' if dim == 'role' else 'langue'} (PostgreSQL)</h2>" + table([(k, v['n'], v['refusal_rate'], v['clarification_rate'], v['abstention_rate'], v['doc_citation_rate'], v['sql_success_rate'], v['latency_p95_ms']) for k, v in g.items()], ['groupe', 'n', 'refus', 'précision', 'abstention', 'citations (doc)', 'SQL ok', 'p95 (ms)']) + "</div>" for dim, g in (m.get('segments') or {}).items() if isinstance(g, dict))}
+{eval_html(m.get('evaluation'))}
 {dq_html(m.get('data_quality'))}
 <div class="card"><h2>Coût LLM</h2>{table([(k, v['calls'], v['tokens_in'], v['tokens_out'], v['usd'], v['llm_p50_s']) for k, v in c['by_model'].items()], ['modèle', 'appels', 'tokens entrée', 'tokens sortie', 'USD', 'p50 (s)'])}
 <p class="mut">{c['llm_calls_per_question']} appel(s) LLM et {c['tokens_per_question']} tokens par question · prix : estimation haute, configurable (LLM_PRICES)</p></div>

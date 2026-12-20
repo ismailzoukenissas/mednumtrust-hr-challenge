@@ -107,19 +107,26 @@ class Assistant:
                      "llm_calls": 0, "lang": lang}
             G.log_incident("input", gd.category, role, gd.layer, gd.score)
         trace.update(gd.timings, guard_score=gd.score)
+        # Never echo a blocked payload. The API rewrite is optional on non-retrieval turns.
+        rewrite = P.mask(trace.get("question") or "") if not out["refused"] else ""
+        blocked, rewrite = G.scan_output(rewrite)
+        out["rewritten_question"] = "" if blocked else rewrite.replace("<", "&lt;").replace(">", "&gt;")
         # output guardrail on EVERY field returned by the API, not only the answer text
         findings, out["answer"] = G.scan_output(out["answer"], {k: out.get(k) for k in ("sql_result", "sql", "sources", "retrieved")})
         if findings:
             G.log_incident("output", ",".join(findings), role, "output_scan")
             out.update(answer=G.refusal("output_leak", trace.get("lang", lang)), sql_result=None, sql=None,
-                       refused=True, sources=[], retrieved=[])
+                       refused=True, sources=[], retrieved=[], rewritten_question="")
             trace["output_blocked"] = findings
         out["answer"] = out["answer"].replace("<", "&lt;").replace(">", "&gt;")   # never return active HTML
         out["message_id"] = mid = uuid.uuid4().hex
         trace["total_ms"] = round((time.perf_counter() - t0) * 1000)
         out["route"], out["timings"] = trace["route"], {k: v for k, v in trace.items() if k.endswith("_ms")}
+        message = P.mask(message)
+        if trace.get("question"):
+            trace["question"] = P.mask(trace["question"])
         self.sessions[(employee_id, role, session_id)].append({"question": trace.get("question", message), "route": trace["route"],
-                                          "answer": out["answer"], "original": message,
+                                          "answer": out["answer"], "original": message, "has_sql": bool(out.get("sql")),
                                           "refused": bool(out.get("refused"))})
         self.messages[mid] = {"session_id": session_id, "employee_id": employee_id, "role": role,
                               "question": message, "route": trace["route"], "sql": out.get("sql")}
@@ -134,8 +141,7 @@ class Assistant:
 
     def _chat(self, session_id, employee_id, role, message, prefs=None):
         prefs = prefs or {}
-        # personal identifiers of the CURRENT message never reach the external LLM (the guardrails,
-        # which run before, still saw the original text)
+        # Mask supported identifier formats. Directory names can still occur in questions.
         message = P.mask(message)
         trace = {"llm_calls": 0}
         try:
@@ -174,8 +180,8 @@ class Assistant:
         if rt.route == "clarify":
             return {**base, "answer": rt.clarification, "needs_clarification": True}, trace
 
-        if qvec is None or rt.question != message:
-            qvec = embedder.embed([rt.question], kind="query")[0]
+        if rt.question != message:
+            qvec = None  # Let the selected retriever encode only on a cache miss.
 
         if rt.route == "sql":
             t = time.perf_counter()
@@ -219,7 +225,7 @@ class Assistant:
         """Rows rendered as recorded + a data-quality caveat when those records carry a known anomaly."""
         text = A.sql_answer(res, lang)
         if res.status == "ok":
-            text += DQ.caveat(self.sql_conn, employee_id, role, res.sql_tables, lang)
+            text += DQ.caveat(self.sql_conn, employee_id, role, res.sql_tables, lang, sql=res.sql, rows=res.rows)
         return text
 
     def feedback(self, *, session_id, user, message_id, rating, correction) -> dict:
@@ -227,19 +233,19 @@ class Assistant:
         if role not in ROLES:
             raise ValueError("unknown role")
         # ownership: a user can only give feedback on an answer they received themselves
-        src = {}
-        if message_id:
-            mem = self.messages.get(message_id)
-            src = self.memory.interaction(message_id, employee_id) or (
-                mem if mem and mem["employee_id"] == employee_id else None)
-            if src is None:
-                self.memory.conn.execute(
-                    """INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction, decision,
-                                                 decision_reason) VALUES (NULL, %s, %s, %s, %s, %s, 'rejected', %s)""",
-                    (session_id, employee_id, role, rating, correction, "message_id not owned by this user"))
-                G.log_incident("feedback", "foreign_message_id", role, "ownership")
-                return {"status": "rejected", "decision": "rejected", "reason": "unknown message_id for this user",
-                        "learned": None, "learn_ms": 0}
+        if not message_id or not session_id:
+            raise ValueError("message_id and session_id are required")
+        mem = self.messages.get(message_id)
+        src = self.memory.interaction(message_id, employee_id) or (
+            mem if mem and mem["employee_id"] == employee_id else None)
+        if not src or src.get("role") != role or src.get("session_id") != session_id:
+            self.memory.conn.execute(
+                """INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction, decision,
+                                             decision_reason) VALUES (NULL, %s, %s, %s, %s, %s, 'rejected', %s)""",
+                (session_id, employee_id, role, rating, None, "message_id not owned by this user"))
+            G.log_incident("feedback", "foreign_message_id", role, "ownership")
+            return {"status": "rejected", "decision": "rejected", "reason": "unknown message_id for this user",
+                    "learned": None, "learn_ms": 0}
         t0 = time.perf_counter()
         with self.lock:
             res = L.learn(self.learn_conn, self.kb, correction=correction, rating=rating, employee_id=employee_id,
@@ -249,7 +255,7 @@ class Assistant:
             """INSERT INTO app.feedback (message_id, session_id, employee_id, role, rating, correction, decision,
                                          decision_reason, learned_kind, learned_ref)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
-            (message_id if known else None, session_id, employee_id, role, rating, correction, res.decision,
+            (message_id if known else None, session_id, employee_id, role, rating, None if res.decision == "rejected" else P.mask(correction or ""), res.decision,
              res.reason, res.kind, res.ref))
         return {"status": "recorded", "decision": res.decision, "reason": res.reason, "learned": res.ref,
                 "learn_ms": round((time.perf_counter() - t0) * 1000)}
